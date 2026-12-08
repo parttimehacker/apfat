@@ -1,0 +1,102 @@
+with Adaptation_Data;
+with Text_IO;
+
+package Lexical_Analyzer is
+
+--|Description>
+--|  This package contains routines which process a valid
+--|  Ada source code character stream, and makes the analyzed
+--|  Ada lexical tokens available to an Ada scanner.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package AD renames Adaptation_Data;
+   package TI renames Text_IO;
+
+   type Lexical_Unit_Type is -- the set of valid Ada Lexical tokens
+
+      ( Identifier_Lex, Numeric_Literal_Lex,   Character_Literal_Lex,  String_Lex,
+        Delimiter_Lex,  Comment_Lex,           Unknown_Lex,            End_Of_File_Lex );
+
+
+   type Token_Type is -- a lexical token type and its character representation
+
+      record
+         Lexicon      : AD.Simple_Identifier_Type;
+         Lexical_Unit : Lexical_Unit_Type := Unknown_Lex;
+      end record;
+
+
+   Current_Line_Count -- keeps track of the current line count
+      : Integer := 0;
+
+ 
+   procedure Open_New_Ada_Source_File
+      ( Ada_Src : AD.File_Name_Type );
+
+   --|Description>
+   --|  This procedure opens a new ada source file, puts a 
+   --|  message to the user's screen saying that the program
+   --|  is now parsing this file (Parsing> "filename"), and
+   --|  performs initialization functions.
+   --||Description>
+
+
+   procedure Get_Token
+      ( Token : out Token_Type );
+
+   --|Description>
+   --|  An Ada character stream is converted into its lexical token
+   --|  representation. 
+   --||Description>
+
+
+end Lexical_Analyzer;

@@ -1,0 +1,439 @@
+package body Ada_Scanner is
+
+--|Description>
+--|  This package contains routines which access symbols and
+--|  tokens, allowing the caller to validate current symbols,
+--|  get the current or next symbol/token, and skip symbols.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  SYNTAX_ERROR:  Raised by the Accept_Symbol procedure if 
+--|                 the expected symbol does not equal the 
+--|                 current symbol.    
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Lessons_Learned>
+--|
+--||Lessons_Learned>
+
+--|Contact>
+--|		David Wilson
+--|		Boeing Aerospace
+--|		P.O. Box 3999
+--|		Seattle, WA 98124-2499
+--||Contact>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+
+   subtype Delimiter_Range_Type is 
+   
+      Ada_Symbol_Type range Equal_Symbol .. Unknown_Symbol;
+      
+   type Delimiter_Table_Type is
+   
+      array ( Delimiter_Range_Type ) of AD.Simple_Identifier_Type;
+
+   subtype Reserved_Word_Range_Type is 
+   
+      Ada_Symbol_Type range Abort_Symbol .. Identifier_Symbol;
+      
+   type Reserved_Word_Table_Type is
+   
+      array ( Reserved_Word_Range_Type ) of AD.Simple_Identifier_Type;
+      
+
+-- ======================================================================================
+-- ================================== HIDDEN OBJECTS ====================================
+-- ======================================================================================
+      
+   Delimiter_Table 
+      : Delimiter_Table_Type :=
+ 
+        ("=                                               ",".                                               ",
+         "*                                               ",":                                               ",
+         "/                                               ",">                                               ",
+         "<                                               ","&                                               ",
+         "(                                               ",")                                               ",
+         "+                                               ",",                                               ",
+         "-                                               ",";                                               ",
+         "|                                               ","=>                                              ",
+         "..                                              ","**                                              ",
+         ":=                                              ","/=                                              ",
+         ">=                                              ",">>                                              ",
+         "<=                                              ","<<                                              ",
+         "<>                                              ","'                                               ",
+         "                                                ");
+
+   Reserved_Word_Table 
+      : Reserved_Word_Table_Type
+         := 
+        ("abort                                           ","abs                                             ",
+         "accept                                          ","access                                          ",
+         "all                                             ","and                                             ",
+         "array                                           ","at                                              ",
+         "begin                                           ","body                                            ",
+         "case                                            ","constant                                        ",
+         "declare                                         ",
+         "delay                                           ","digits                                          ",
+         "do                                              ","else                                            ",
+         "elsif                                           ","end                                             ",
+         "entry                                           ","exception                                       ",
+         "exit                                            ","for                                             ",
+         "function                                        ","generic                                         ",
+         "goto                                            ","if                                              ",
+         "in                                              ","is                                              ",
+         "limited                                         ","loop                                            ",
+         "mod                                             ","new                                             ",
+         "not                                             ","null                                            ",
+         "of                                              ","or                                              ",
+         "others                                          ","out                                             ",
+         "package                                         ","pragma                                          ",
+         "private                                         ","procedure                                       ",
+         "raise                                           ","range                                           ",
+         "record                                          ","rem                                             ",
+         "renames                                         ","return                                          ",
+         "reverse                                         ","select                                          ",
+         "separate                                        ","subtype                                         ",
+         "task                                            ","terminate                                       ",
+         "then                                            ","type                                            ",
+         "use                                             ","when                                            ",
+         "while                                           ","with                                            ",
+         "xor                                             ","                                                " );
+
+
+  Current_Symbol : Ada_Symbol_Type;
+
+  Current_Token : LA.Token_Type;
+
+  Next_Token      : LA.Token_Type;
+
+  Next_Ada_Symbol : Ada_Symbol_Type;
+         
+
+-- ======================================================================================
+-- ================================ HIDDEN OPERATIONS ===================================
+-- ======================================================================================
+
+  
+   -- GET NEXT SYMBOL -------------------------------------------------------------
+
+   procedure Get_Next_Symbol is
+
+   --|Description>
+   --|  This procedure gets the next symbol or token, identifying
+   --|  its type (delimiter, reserved word identifier, numeric,
+   --|  string, character, or unknown).
+   --||Description>
+
+
+      -- EQUAL --------------------------------------------------------------------
+
+      function Equal( S1 : String; S2 : String ) return Boolean is
+
+      --|Description>
+      --|  This function checks to see if two strings are equal.  It
+      --|  is used by the procedures Find_Identifier_Type and 
+      --|  Find_Delimiter_Type when attempting to match current symbols
+      --|  with values in predefined reserved word and delimiter tables.
+      --||Description>
+
+      begin
+
+         for I in S1'Range loop
+            if S1(I..I) = " " then
+               if S2(I..I) = " " then
+                  return True;
+               else 
+                  return False;
+               end if;
+            elsif S1(I..I) /= S2(I..I) then
+               return False;
+            end if; 
+         end loop;
+
+         return False;
+
+      end Equal;
+
+
+      -- FIND IDENTIFIER TYPE -----------------------------------------------------
+
+      procedure Find_Identifier_Type
+         ( Symbol  : out Ada_Symbol_Type ) is
+
+      --|Description>
+      --|  This procedure searches for an identifier within
+      --|  a reserved word table.
+      --||Description>
+
+         Index  : Reserved_Word_Range_Type := Abort_Symbol;
+
+      begin
+
+         -- Simple sequential search to separate reserved words from identifiers
+
+         Reserved_Word_Table(Identifier_Symbol) := Next_Token.Lexicon;
+
+         loop
+            if Equal ( Reserved_Word_Table(Index), Next_Token.Lexicon ) then
+               exit;
+            else
+               Index := Reserved_Word_Range_Type'Succ(Index);
+            end if;
+         end loop;
+
+         Symbol := Index;
+
+      end Find_Identifier_Type;
+
+
+      -- FIND DELIMITER TYPE -----------------------------------------------------
+
+      procedure Find_Delimiter_Type
+         ( Symbol  : out Ada_Symbol_Type ) is
+
+      --|Description>
+      --|  This procedure searches for an identifier within a
+      --|  delimiter table.
+      --||Description>
+
+         Index  : Delimiter_Range_Type := Equal_Symbol;
+
+      begin
+
+         -- Simple sequential search to separate UNKNOWNS from operators
+
+         Delimiter_Table(Unknown_Symbol) := Next_Token.Lexicon;
+
+         loop
+            if Equal ( Delimiter_Table(Index), Next_Token.Lexicon ) then
+               exit;
+            else
+               Index := Delimiter_Range_Type'Succ(Index);
+            end if;
+         end loop;
+
+         Symbol := Index;
+
+      end Find_Delimiter_Type;
+
+
+   begin -- GET NEXT TOKEN 
+
+      -- Loop to trash comments only
+
+      loop
+
+         LA.Get_Token( Next_Token );
+
+         case Next_Token.Lexical_Unit is
+
+            when LA.Identifier_Lex        =>
+               Find_Identifier_Type( Next_Ada_Symbol );
+
+               -- Trash pragmas as well
+
+               if Next_Ada_Symbol = Pragma_Symbol then
+
+                  loop
+                     if Next_Ada_Symbol = Semicolon_Symbol then
+                        Get_Next_Symbol;
+                        exit;
+                     elsif Next_Ada_Symbol = Unknown_Symbol then
+                        exit;
+                     else
+                        Get_Next_Symbol;
+                     end if;
+                  end loop;
+               end if;
+               exit;
+
+            when LA.Character_Literal_Lex =>
+               Next_Ada_Symbol := Character_Symbol;
+               exit;
+
+            when LA.Comment_Lex           =>
+               LA.Get_Token( Next_Token );
+
+            when LA.Numeric_Literal_Lex   =>
+               Next_Ada_Symbol := Numeric_Symbol;
+               exit;
+
+            when LA.String_Lex            =>
+               Next_Ada_Symbol := String_Symbol;
+               exit;
+
+            when LA.Delimiter_Lex         =>
+               Find_Delimiter_Type( Next_Ada_Symbol );
+               exit;
+
+            when others                   =>
+               Next_Ada_Symbol := Unknown_Symbol;
+               exit;
+         end case;
+
+      end loop;
+
+      Current_Symbol := Next_Ada_Symbol;
+      Current_Token  := Next_Token;
+
+   end Get_Next_Symbol;
+
+
+-- =================================================================================
+-- ============================= VISIBLE OPERATIONS ================================
+-- =================================================================================
+
+
+   -- ACCEPT SYMBOL --------------------------------------------------------------
+
+   procedure Accept_Symbol 
+      ( Expected_Symbol : in Ada_Symbol_Type ) is
+
+   --|Description>
+   --|  This procedure checks to see if the Expected_Symbol
+   --|  is equal to the Current_Symbol.  If they are not equal,
+   --|  the exception Syntax_Error is raised.
+   --||Description>
+
+   begin
+      if Expected_Symbol = Current_Symbol then
+         Get_Next_Symbol;
+      else
+         raise Syntax_Error;
+      end if;
+   end Accept_Symbol;
+
+
+-- GET CURRENT SYMBOL -------------------------------------------------
+
+   function Get_Current_Symbol return Ada_Symbol_Type is
+
+   --|Description>
+   --|  This function returns to the caller the current symbol.
+   --||Description>
+
+   begin
+      return Current_Symbol;
+   end Get_Current_Symbol;
+
+   
+-- GET CURRENT TOKEN -------------------------------------------------
+
+   function Get_Current_Token return LA.Token_Type is
+
+   --|Description>
+   --|  This function returns to the caller the current lexical 
+   --|  token, which is a record of the lexical unit type and
+   --|  its integer string value.
+   --||Description>
+
+   begin
+      return Current_Token;
+   end Get_Current_Token;
+
+   
+-- GET CURRENT LEXICON -----------------------------------------------
+
+   function Get_Current_Lexicon return AD.Simple_Identifier_Type is
+
+   --|Description>
+   --|  This function returns to the caller the integer string
+   --|  value for the current lexical token.
+   --||Description>
+
+   begin
+      return Current_Token.Lexicon;
+   end Get_Current_Lexicon;
+
+
+-- SKIP NEXT SYMBOL ---------------------------------------------------
+
+   procedure Skip_Next_Symbol is
+
+   --|Description>
+   --|  This procedure bit-buckets the next symbol and
+   --|  then calls the Get_Next_Symbol procedure.
+   --||Description>
+
+   begin
+      Get_Next_Symbol;
+   end Skip_Next_Symbol;
+
+   
+-- SKIP SYMBOLS UNTIL TERMINATOR FOUND --------------------------------
+
+   procedure Skip_Symbols_Until_Terminator_Found
+      ( Valid_Terminators : in Ada_Symbol_Set_Type ) is
+
+   --|Description>
+   --|  This procedure checks to see if the current
+   --|  symbol is a member of the desired symbol set;
+   --|  if so, the procedure exits, else, it gets the 
+   --|  next symbol.
+   --||Description>
+
+   begin
+      loop
+         if Valid_Terminators(Current_Symbol) then
+            exit;
+         else
+            Get_Next_Symbol;
+         end if;
+      end loop;
+   end Skip_Symbols_Until_Terminator_Found;
+
+
+end Ada_Scanner;
+
+
+
+
+
+
+
+

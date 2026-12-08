@@ -1,0 +1,1169 @@
+with Lexical_Analyzer;
+
+package body Symbol_Manipulations is
+
+--|Description>
+--|  Package containing routines which manipulate Ada symbols
+--|  and their linked list chains.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Lessons_Learned>
+--|
+--||Lessons_Learned>
+
+--|Contact>
+--|		David Wilson
+--|		Boeing Aerospace
+--|		P.O. Box 3999
+--|		Seattle, WA 98124-2499
+--||Contact>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package LA renames Lexical_Analyzer;
+
+   Compilation_Unit : SD.Compilation_Unit_Access_Type := null;
+
+   New_Entry -- is created by Declare_Identifier... post-referenced by interal routines
+                    : SD.Symbol_Use_Access_Type := null; 
+
+   Stack            : SD.Symbol_Use_Access_Type := null;
+
+   Static_Name      : AD.Name_Access_Type;
+
+-- ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+--                            HIDDEN OPERATIONS
+-- ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+
+-- APPEND CHAIN -------------------------------------------------------
+
+   procedure Append_Chain
+      ( Node : in     Symbol_Use_Access_Type;
+        Link : in out Symbol_Chain_Access_Type ) is
+   --|Description>
+   --|  An attempt is made to append a symbol node to the link chain with
+   --|  the corresponding source line number from the current compilation
+   --|  file.  If the name already exists, then only the line number is 
+   --|  added to the line list.
+   --||Description>
+
+      Previous  : Symbol_Chain_Access_Type;
+      Current   : Symbol_Chain_Access_Type := Link;
+
+
+      procedure Append_Line_Number
+         ( Line_List : in Symbol_Line_Access_Type ) is
+      --|Description>
+      --|  The current line number from the compilation file being parsed
+      --|  is added to the line list.
+      --||Description>
+
+         Next : Symbol_Line_Access_Type := Line_List;
+         Prev : Symbol_Line_Access_Type := Line_List;
+
+      begin -- Append_Line_Number
+         while Next /= null loop               -- Find the end of the list
+            Prev := Next;
+            Next := Next.Next;
+         end loop;
+         Prev.Next := new Symbol_Line_Type'    -- Create a new node.
+            ( Number => LA.Current_Line_Count, 
+              Next   => null );
+      end Append_Line_Number;
+
+
+   begin -- Append_Chain
+      if Link = null then                           -- Special processing is performed on new lists
+         Link := new Symbol_Chain_Type'
+            ( Chain => Node,
+              Line  => new Symbol_Line_Type'
+                 ( Number => LA.Current_Line_Count,
+                   Next   => null),
+              Next  => null );
+      else                                          -- Find the end of the list
+         while Current /= null loop
+            if Current.Chain = Node then
+               exit;
+            end if;
+            Previous := Current;
+            Current  := Current.Next;
+         end loop;
+         if Current = null then                     -- Was a duplicate found?
+            Previous.Next := new Symbol_Chain_Type' -- NO, create new node
+               ( Chain => Node,
+                 Line  => new Symbol_Line_Type'
+                    ( Number => LA.Current_Line_Count,
+                      Next   => null),
+                 Next  => null );
+         else
+            Append_Line_Number( Current.Line );      -- YES, simple add line number
+         end if;
+      end if;
+   end Append_Chain;
+
+
+-- APPEND_WITH_CHAIN --------------------------------------------------
+
+   procedure Append_With_Chains
+      ( Start : in out Symbol_Chain_Access_Type;
+        Tail  : in     Symbol_Chain_Access_Type ) is
+   --|Description>
+   --|  Two with chains are linked together.
+   --||Description>
+
+        Link  : Symbol_Chain_Access_Type := Start;
+
+   begin -- Append_With_Chains 
+     if Start = null then             -- one list is empty
+        Start := Tail;
+     else
+        while Link.Next /= null loop  -- find the end of first list
+           Link := Link.Next;
+        end loop;
+        Link.Next := Tail;            -- link two lists
+     end if;   
+   end Append_With_Chains;
+
+
+-- FIND COMPILATION UNIT ----------------------------------------------
+
+   procedure Find_Compilation_Unit 
+      ( Identifier : in  Symbol_Identifier_Access_Type;
+        Symbol     : out Symbol_Use_Access_Type;
+        Found      : out Boolean ) is
+   --|Description>
+   --|  Search for a package specification with a particular identifier.
+   --||Description>
+
+      Unit : Compilation_Unit_Access_Type := Compilation_Unit.Next;
+
+   begin -- Find_Compilation_Unit
+      while Unit /= null loop               -- exhaust with list
+         if Unit.Main /= null then
+            if Unit.Main.Identifier = Identifier then
+               if Unit.Main.Usage = Package_Declaration_Entry then
+                  Symbol := Unit.Main;
+                  Found := True;
+                  exit;                     -- found, so exit iteration
+               end if;
+            end if;
+         end if;
+         Unit := Unit.Next;
+      end loop;
+   end Find_Compilation_Unit;
+
+
+-- FIND IDENTIFIER ----------------------------------------------------
+
+   procedure Find_Identifier 
+      ( Identifier : in     AD.Simple_Identifier_Type;
+        Create_It  : in     Boolean := False;
+        Location   : in out SD.Symbol_Identifier_Access_Type;
+        Found      : out    Boolean ) is
+   --|Description>
+   --|  The identifier binary tree is searched for a user supplied identifier.
+   --|  If it is not found, then it will optionally be created.
+   --||Description>
+
+      procedure Binary_Search 
+         ( Tree : in out SD.Symbol_Identifier_Access_Type ) is
+      --|Description>
+      --|  Binary search procedure.
+      --||Description>
+
+      begin -- Binary_Search
+         if Tree = null then
+            Found := False;
+            if Create_It then
+               Tree     := new SD.Symbol_Identifier_Type'(Identifier,null,null,null);
+               Location := Tree;
+            end if;
+         else
+            if Identifier < Tree.Name then
+               Binary_Search( Tree.Left );
+            elsif Identifier > Tree.Name then
+               Binary_Search( Tree.Right );
+            else
+               Found    := True;
+               Location := Tree;
+            end if;
+         end if;
+      end Binary_Search;
+
+   begin -- Find_Identifier
+      Found := False;
+      Binary_Search( SD.Identifier_Tree );
+   end Find_Identifier;
+
+
+-- FIND NAME ----------------------------------------------------------
+
+   procedure Find_Name
+      ( Full_Name : in     AD.Name_Access_Type;
+        Symbol    : in out SD.Symbol_Use_Access_Type;
+        Found     :    out Boolean ) is
+   --|Description>
+   --|  The symbol which is de-referenced by an Ada full name is sought.
+   --|  The first identifier is sought using scope rules and compilation
+   --|  withs (use clause in effect).  If the full name is continued 
+   --|  then a limited scope search is made.
+   --||Description>
+
+        Identifier : SD.Symbol_Identifier_Access_Type := null;
+        Located    : Boolean                          := True;
+        Name       : AD.Name_Access_Type              := Full_Name;
+        Scope      : SD.Symbol_Use_Access_Type        := Stack;
+
+
+      procedure Search_Chain
+         ( Chain_List : in SD.Symbol_Chain_Access_Type ) is
+      --|Description>
+      --|  The chain of symbols is searched for a match on the 
+      --|  Find_Name.Identifier.
+      --||Description>
+
+           Link : SD.Symbol_Chain_Access_Type := Chain_List;
+
+      begin -- Search_Chain
+         Located := False;
+         while Link /= null loop
+            if Link.Chain /= null then
+               if Link.Chain.Identifier = Identifier then
+                  if Link.Chain.Usage = SD.Alias_Entry then
+                     Symbol := Link.Chain.References;
+                  else
+                     Symbol := Link.Chain;
+                  end if;
+                  if Symbol.Usage = SD.With_Entry then
+                     Symbol := Symbol.With_Unit;
+                  end if;
+                  Located := True;
+                  exit;
+               end if;
+            end if;
+            Link := Link.Next;
+         end loop;         
+      end Search_Chain;
+
+
+      procedure Search_Context_Clause is
+      --|Description>
+      --| A context clause search is performed.  First the compilation units
+      --| are examined, then each visible declaration (use units).
+      --||Description>
+
+         Withs : SD.Symbol_Chain_Access_Type := Compilation_Unit.Withs;
+
+      begin -- Search_Context_Clause 
+ 
+         -- Assume not found
+
+         Located := False;                   
+
+         -- Search for Package Name
+
+         while Withs /= null loop
+
+            if Withs.Chain /= null then
+
+               if Withs.Chain.Identifier = Identifier then
+      
+                  Symbol  := Withs.Chain;
+                  Located := True;
+                  exit;
+
+               else                             
+
+                   -- Search visible declarations
+ 
+                   if Withs.Chain.Visible then
+                      if Withs.Chain.With_Unit /= null then
+                         if Withs.Chain.With_Unit.Usage = Package_Declaration_Entry then
+                            Search_Chain( Withs.Chain.WIth_Unit.PD_Declares );
+                            if Located then
+                               exit;
+                            end if;
+                         end if;
+                      end if;
+                   end if;
+
+               end if;
+
+            end if;
+
+            Withs := Withs.Next;
+
+         end loop;
+
+      end Search_Context_Clause;
+
+
+      procedure Search_For_Identifier is
+      --|Description>
+      --|  An identifier is sought local scope to with clause units.
+      --|  Local declarations are first attempted before an external
+      --|  search is performed.
+      --||Description>
+
+      begin
+
+         -- Assumed not found
+
+         Located := False;
+
+         -- loop until scope is exhausted
+
+         while Scope /= null loop                                     
+
+            -- First check the highest unit from current scope
+
+            if Scope.Identifier = Identifier then
+               Symbol  := Scope;
+               Located := True;
+               exit;
+            else
+             
+               -- Now, check the scope declarations
+
+               case Scope.Usage is
+
+                  when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                     Search_Chain( Scope.SB_Declares );
+                     if Located then
+                        exit;
+                     else
+                        Scope := Scope.Declared_In;
+                     end if;
+
+                  when Function_Declaration_Entry | Entry_Entry | Procedure_Declaration_Entry =>
+                     Search_Chain( Scope.SD_Declares );
+                     if Located then
+                        exit;
+                     else
+                        Scope := Scope.Declared_In;
+                     end if;
+
+                  when Package_Body_Entry | Task_Body_Entry =>
+                     Search_Chain( Scope.PB_Declares );
+                     if Located then
+                        exit;
+                     else
+                        Scope := Scope.Declared_In;
+                     end if;
+
+                  when Package_Declaration_Entry | Task_Declaration_Entry =>
+                     Search_Chain( Scope.PD_Declares );
+                     if Located then
+                        exit;
+                     else
+                        Scope := Scope.Declared_In;
+                     end if;
+
+                  when others =>
+                     exit;
+               end case;
+            end if;
+         end loop;
+
+         -- After a scoped failure, search context clause references
+
+         if not Located then
+            Search_Context_Clause;
+         end if;
+      end Search_For_Identifier;
+
+
+   begin --  Find_Name;
+
+      Symbol := null;
+      Found  := False;
+
+      Find_Identifier( Name.Identifier, False, Identifier, Located );
+
+      if Located then
+         Search_For_Identifier;
+         if Located then
+            if Name.Continued then
+               while Name.Continued loop
+                  Name := Name.Next;
+                  Find_Identifier( Name.Identifier, False, Identifier, Located );
+                  if Located then
+                     if Symbol /= null then
+                        if Symbol.Usage = SD.With_Entry then
+                           if Symbol.With_Unit = null then
+                              Located := False;
+                              exit;
+                           else
+                              Symbol := Symbol.With_Unit;
+                           end if;
+                        end if;
+
+                        case Symbol.Usage is
+                           when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                              Search_Chain( Symbol.SB_Declares );
+                              if not Located then
+                                 exit;
+                              end if;
+
+                           when Function_Declaration_Entry | Entry_Entry | Procedure_Declaration_Entry =>
+                              Search_Chain( Symbol.SD_Declares );
+                              if not Located then
+                                 exit;
+                              end if;
+
+                           when Package_Body_Entry | Task_Body_Entry =>
+                              Search_Chain( Symbol.PB_Declares );
+                              if not Located then
+                                 exit;
+                              end if;
+
+
+                           when Package_Declaration_Entry | Task_Declaration_Entry =>
+                              Search_Chain( Symbol.PD_Declares );
+                              if not Located then
+                                 exit;
+                              end if;
+
+                           when others =>
+                              Located := False;
+                              exit;
+                        end case;
+                     else
+                        Located := False;
+                     end if;
+                  end if;
+               end loop;
+
+               if Located then
+                  Found := True;
+                  if Symbol /= null then
+                     if Symbol.Usage = Alias_Entry then
+                        Symbol := Symbol.References;
+                     end if;
+                  end if;
+               end if;
+
+            else
+
+               Found := True;
+               if Symbol /= null then
+                  if Symbol.Usage = Alias_Entry then
+                     Symbol := Symbol.References;
+                  end if;
+               end if;
+
+            end if;
+
+         end if;
+
+      end if;   
+
+   end Find_Name;
+
+
+-- FIND UNIQUE COMPILATION UNIT ----------------------------------------------
+
+   procedure Find_Unique_Compilation_Unit 
+      ( Symbol  : in     Symbol_Use_Access_Type;
+        Desired : in     Symbol_Table_Entry_Type;
+        Unit    : in out Compilation_Unit_Access_Type;
+        Found   :    out Boolean ) is      
+   --|Description>
+   --|  Secondary units and subunits require the symbol address
+   --|  of their parent sybmol.
+   --||Description>
+
+   begin -- Find_Unique_Compilation_Unit
+      while Unit /= null loop
+         if Unit.Main /= null then
+            if Unit.Main.Identifier = Symbol.Identifier then
+               if Unit.Main.Usage = Desired then
+                  Found := True;
+                  exit;
+               end if;
+            end if;
+         end if;
+         Unit := Unit.Next;
+      end loop;
+   end Find_Unique_Compilation_Unit;
+
+
+-- POP STACK ELEMENT --------------------------------------------------
+
+   procedure Pop_Stack_Element is
+   --|Description>
+   --|  The previous element on the scope stack is made visible.
+   --||Description>
+
+   begin -- Pop_Stack_Element
+      if Stack /= null then
+         Stack := Stack.Declared_In;
+      end if;
+   end Pop_Stack_Element;
+
+
+-- PUSH STACK ELEMENT -------------------------------------------------
+
+   procedure Push_Stack_Element
+      ( Symbol : in out Symbol_Use_Access_Type ) is
+   --|Description>
+   --|  The current symbol is pushed onto the scope stack.
+   --|  Special processing is performed if the stack is empty,
+   --|  bodies search for their parent node; link their parent
+   --|  symbol and with chains.
+   --||Description>
+
+      Found     : Boolean                      := False;
+      Spec_Unit : Compilation_Unit_Access_Type := Compilation_Unit.Next;
+
+
+--      procedure Find_First_Declaration 
+--         ( Specification : in SD.Symbol_Table_Entry_Type ) is 
+
+--         Mate : SD.Symbol_Chain_Access_Type; 
+
+--      begin
+--         Mate := Symbol.Identifier.Chain;
+--         while Mate /= null loop
+--            if Mate.Chain.Usage = Specification then
+--               case Specification is
+--                  when Function_Declaration_Entry | Entry_Entry | Procedure_Declaration_Entry =>
+--                     Mate.Chain.SD_Body := Symbol;
+--                  when Package_Declaration_Entry | Task_Declaration_Entry =>
+--                     Mate.Chain.PD_Body := Symbol;
+--                  when others =>
+--                     null;
+--               end case;
+--            end if;
+--            Mate := Mate.next;
+--         end loop;
+--      end Find_First_Declaration;
+
+      procedure Find_First_Declaration 
+         ( Chain         : in SD.Symbol_Chain_Access_Type;
+           Specification : in SD.Symbol_Table_Entry_Type ) is
+      --|Description>
+      --|  Creates declares chains in parents of non-compilation
+      --|  unit symbols. 
+      --||Description>
+
+         Mate : SD.Symbol_Chain_Access_Type; 
+
+      begin
+         if Chain /= null then
+            Find_First_Declaration( Chain.Next,Specification );
+            if Chain.Chain.Usage = Specification then
+               case Chain.Chain.Usage is
+                  when Function_Declaration_Entry | Entry_Entry | Procedure_Declaration_Entry =>
+                     if Chain.Chain.SD_Body = null then
+                        Chain.Chain.SD_Body := Symbol;
+                     end if;
+                  when Package_Declaration_Entry | Task_Declaration_Entry =>
+                     if Chain.Chain.PD_Body = null then
+                        Chain.Chain.PD_Body := Symbol;
+                     end if;
+                  when others =>
+                     null;
+               end case;
+            end if;
+         end if;
+      end Find_First_Declaration;
+      
+ 
+   begin
+
+      -- The unit must be a compilation unit if the stack is empty
+
+      if Stack = null then
+
+         Compilation_Unit.Main := Symbol;
+         Stack                 := Symbol;
+
+         -- Separates append parents from Full_Name parent 
+
+         if not Compilation_Unit.Separate_Unit then
+
+            case Symbol.Usage is
+
+               when Function_Body_Entry  => 
+                    Find_Unique_Compilation_Unit
+                       ( Symbol, Function_Declaration_Entry, Spec_Unit, Found );
+                    if Found then
+                       Symbol.Declared_In     := Spec_Unit.Main;
+                       Spec_Unit.Main.SD_Body := Symbol;
+                       Append_With_Chains( Compilation_Unit.Withs, Spec_Unit.Withs );
+                    end if;
+                    Main_Logic_Path := Symbol;
+
+               when Package_Body_Entry   =>
+                    Find_Unique_Compilation_Unit
+                       ( Symbol, Package_Declaration_Entry, Spec_Unit, Found );
+                    if Found then
+                       Symbol.Declared_In     := Spec_Unit.Main;
+                       Spec_Unit.Main.PD_Body := Symbol;
+                       Append_With_Chains( Compilation_Unit.Withs, Spec_Unit.Withs );
+                    end if;
+
+               when Procedure_Body_Entry =>
+                    Find_Unique_Compilation_Unit
+                       ( Symbol, Procedure_Declaration_Entry, Spec_Unit, Found );
+                    if Found then
+                       Symbol.Declared_In     := Spec_Unit.Main;
+                       Spec_Unit.Main.SD_Body := Symbol;
+                       Append_With_Chains( Compilation_Unit.Withs, Spec_Unit.Withs );
+                    end if;
+                    Main_Logic_Path := Symbol;
+
+               when Task_Body_Entry      =>
+                    Find_Unique_Compilation_Unit
+                       ( Symbol, Task_Declaration_Entry, Spec_Unit, Found );
+                    if Found then
+                       Symbol.Declared_In     := Spec_Unit.Main; 
+                       Spec_Unit.Main.PD_Body := Symbol;
+                       Append_With_Chains( Compilation_Unit.Withs, Spec_Unit.Withs );
+                    end if;
+                    Append_Chain( Symbol, Concurrent_Logic_Path );
+
+               when others =>
+                  null;
+            end case;
+
+         else -- Secondary units search for Specs
+
+           Symbol.Declared_In := Compilation_Unit.Parent;
+           Append_With_Chains( Compilation_Unit.Withs, Compilation_Unit.Parent.Unit_Reference.Withs );
+ 
+            case Symbol.Usage is
+               when Function_Body_Entry =>
+                  Find_First_Declaration( Symbol.Identifier.Chain, Function_Declaration_Entry );
+               when Procedure_Body_Entry =>
+                   Find_First_Declaration( Symbol.Identifier.Chain, Procedure_Declaration_Entry );
+               when Package_Body_Entry =>
+                  Find_First_Declaration( Symbol.Identifier.Chain, Package_Declaration_Entry );
+               when Task_Body_Entry =>
+                  Find_First_Declaration( Symbol.Identifier.Chain, Task_Declaration_Entry );
+               when others =>
+                  null;
+            end case;
+
+         end if;
+
+      else -- This is not a compilation unit symbol
+ 
+         -- Create declares chains in parent
+
+         case Stack.Usage is
+            when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+               Append_Chain( Symbol, Stack.SB_Declares );
+            when Function_Declaration_Entry | Entry_Entry | Procedure_Declaration_Entry =>
+               Append_Chain( Symbol, Stack.SD_Declares );
+            when Package_Body_Entry | Task_Body_Entry =>
+               Append_Chain( Symbol, Stack.PB_Declares );
+            when Package_Declaration_Entry | Task_Declaration_Entry =>
+               Append_Chain( Symbol, Stack.PD_Declares );
+            when others =>
+               null;
+         end case;
+
+         case Symbol.Usage is
+            when Accept_Entry =>
+               Find_First_Declaration( Symbol.Identifier.Chain, Entry_Entry );
+            when Function_Body_Entry =>
+               Find_First_Declaration( Symbol.Identifier.Chain, Function_Declaration_Entry );
+            when Procedure_Body_Entry =>
+               Find_First_Declaration( Symbol.Identifier.Chain, Procedure_Declaration_Entry );
+            when Package_Body_Entry =>
+               Find_First_Declaration( Symbol.Identifier.Chain, Package_Declaration_Entry );
+            when Task_Body_Entry =>
+               Find_First_Declaration( Symbol.Identifier.Chain, Task_Declaration_Entry );
+            when others =>
+               null;
+         end case;
+
+      end if;
+
+      Stack := Symbol;
+
+   end Push_Stack_Element;
+
+-- ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+--                            VISIBLE OPERATIONS
+-- ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+-- CREATE ALIAS -------------------------------------------------------
+
+   procedure Create_Alias
+      ( Alias      : in AD.Simple_Identifier_Type;
+        Full_Name  : in AD.Name_Access_Type ) is      
+   --|Description>
+   --|  Renamed data structure is created.
+   --||Description>
+
+      Found  : Boolean                := False;
+      Symbol : Symbol_Use_Access_Type := null;
+
+   begin -- Create_Alias
+      Declare_Identifier( Alias, Alias_Entry );
+      Find_Name( Full_Name, Symbol, Found );
+      if Found then
+         New_Entry.References := Symbol;
+      end if;
+   end Create_Alias;
+
+
+-- CREATE FILE REFERENCE ----------------------------------------------
+
+   procedure Create_File_Reference
+      ( File_Name  : in AD.Prompt_Input_Type ) is
+   --|Description>
+   --|  Create a new compilation unit symbol.  This is used to hold
+   --|  with and use chains until the symbol type is discovered by 
+   --|  parser.  
+   --||Description>
+
+   begin -- Create_File_Reference
+      Compilation_Unit := new SD.Compilation_Unit_Type'
+         (Name          => File_Name,
+          Withs         => null,
+          Uses          => null,
+          Main          => null,
+          Separate_Unit => False,
+          Parent        => null,
+          Next          => SD.System_Compilation_Units );
+      SD.System_Compilation_Units := Compilation_Unit;
+      Stack                    := null;
+   end Create_File_Reference;
+
+
+-- DECLARE IDENTIFIER ------------------------------------------------
+
+   procedure Declare_Identifier
+      ( Identifier : in AD.Simple_Identifier_Type;
+        Entry_Type : in SD.Symbol_Table_Entry_Type ) is      
+   --|Description>
+   --|  A new symbol is created based on the entry type.
+   --||Description>
+
+        Found      : Boolean                          := False;
+        ID_Node    : SD.Symbol_Identifier_Access_Type := null;
+
+
+      procedure Make_With_Visible
+         ( Identifier : in Symbol_Identifier_Access_Type ) is
+      --|Description>
+      --|  The with chain is searched until the use name has a match.
+      --|  The located with node is made visible.
+      --||Description>
+
+         Withs : Symbol_Chain_Access_Type := Compilation_Unit.Withs;
+
+      begin -- Make_With_Visible
+         while Withs /= null loop
+            if Withs.Chain.Identifier = Identifier then
+               if Withs.Chain.With_Unit /= null then
+                  if Withs.Chain.With_Unit.Usage = Package_Declaration_Entry then
+                     Withs.Chain.Visible := True;
+                     exit;
+                  end if;
+               end if;
+            end if;
+            Withs := Withs.Next;
+         end loop;
+      end Make_With_Visible;
+
+
+   begin -- Declare_Identifier
+
+      Find_Identifier( Identifier, True, ID_Node, Found );
+
+      case Entry_Type is -- create a node based on entry type
+
+         when Accept_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Accept_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                SB_Traversed   => False,
+                SB_Declares    => null,
+                SB_Invoked_By  => null,
+                SB_Calls       => null,
+                SB_Raises      => null,
+                SB_Handler     => False );
+            Push_Stack_Element( New_Entry );
+            SD.Metrics.Rendezvous := SD.Metrics.Rendezvous + 1;
+
+         when Function_Body_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Function_Body_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                SB_Traversed   => False,
+                SB_Declares    => null,
+                SB_Invoked_By  => null,
+                SB_Calls       => null,
+                SB_Raises      => null,
+                SB_Handler     => False );
+            Push_Stack_Element( New_Entry );
+            SD.Metrics.Functions := SD.Metrics.Functions + 1;
+
+         when Procedure_Body_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Procedure_Body_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                SB_Traversed   => False,
+                SB_Declares    => null,
+                SB_Invoked_By  => null,
+                SB_Calls       => null,
+                SB_Raises      => null,
+                SB_Handler     => False );
+            Push_Stack_Element( New_Entry );
+            SD.Metrics.Procedures := SD.Metrics.Procedures + 1;
+
+         when Alias_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Alias_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                References     => null );
+
+            case Stack.Usage is
+               when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                  Append_Chain( New_Entry, Stack.SB_Declares );
+               when Function_Declaration_Entry | Entry_Entry | Procedure_Declaration_Entry =>
+                  Append_Chain( New_Entry, Stack.SD_Declares );
+               when Package_Body_Entry | Task_Body_Entry =>
+                  Append_Chain( New_Entry, Stack.PB_Declares );
+               when Package_Declaration_Entry | Task_Declaration_Entry =>
+                  Append_Chain( New_Entry, Stack.PD_Declares );
+               when others =>
+                  null;
+            end case;
+            
+
+         when Exception_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Exception_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => null,
+                Raised_In      => Stack );
+
+            case Stack.Usage is
+               when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                  Append_Chain( New_Entry, Stack.SB_Raises );
+               when Package_Body_Entry | Task_Body_Entry =>
+                  Append_Chain( New_Entry, Stack.PB_Raises );
+               when others =>
+                  null;
+            end case;
+            SD.Metrics.Exceptions := SD.Metrics.Exceptions + 1;
+            
+
+         when Function_Declaration_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Function_Declaration_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                SD_Traversed   => False,
+                SD_Declares    => null,
+                SD_Invoked_By  => null,
+                SD_Body        => null );
+            Push_Stack_Element( New_Entry );
+
+         when Entry_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Entry_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                SD_Invoked_By  => null,
+                SD_Traversed   => False,
+                SD_Declares    => null,
+                SD_Body        => null );
+             Push_Stack_Element( New_Entry );
+
+         when Procedure_Declaration_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Procedure_Declaration_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                SD_Traversed   => False,
+                SD_Invoked_By  => null,
+                SD_Declares    => null,
+                SD_Body        => null );
+            Push_Stack_Element( New_Entry );
+
+         when Package_Body_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Package_Body_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                PB_Traversed   => False,
+                PB_Declares    => null,
+                PB_Calls       => null,
+                PB_Raises      => null,
+                PB_Handler     => False );
+            Push_Stack_Element( New_Entry );
+
+         when Task_Body_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Task_Body_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                PB_Traversed   => False,
+                PB_Declares    => null,
+                PB_Calls       => null,
+                PB_Raises      => null,
+                PB_Handler     => False );
+            Push_Stack_Element( New_Entry );
+
+         when Package_Declaration_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Package_Declaration_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                PD_Traversed   => False,
+                PD_Declares    => null,
+                PD_Body        => null );
+            Push_Stack_Element( New_Entry );
+            SD.Metrics.Packages := SD.Metrics.Packages + 1;
+
+         when Task_Declaration_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Task_Declaration_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                PD_Traversed   => False,
+                PD_Declares    => null,
+                PD_Body        => null );
+            Push_Stack_Element( New_Entry );
+            SD.Metrics.Tasks := SD.Metrics.Tasks + 1;
+
+         when With_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => With_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                Available      => False,
+                Visible        => False,
+                With_Unit      => null );
+            Append_Chain( New_Entry, Compilation_Unit.Withs );
+            Find_Compilation_Unit( New_Entry.Identifier, New_Entry.With_Unit, Found );
+
+         when Use_Entry =>
+            New_Entry := new SD.Symbol_Use_Type'
+               (Identifier     => ID_Node,
+                Usage          => Use_Entry,
+                Unit_Reference => Compilation_Unit,
+                Declared_In    => Stack,
+                Use_Unit       => null );
+            Append_Chain( New_Entry, Compilation_Unit.Uses );
+            Make_With_Visible( New_Entry.Identifier );
+
+      end case;
+
+      if New_Entry /= null then
+         Append_Chain( New_Entry, ID_Node.Chain );
+      end if;
+
+   end Declare_Identifier;
+
+
+-- DECLARE SEPARATE---------------------------------------------------
+
+   procedure Declare_Separate
+      ( Parent     : AD.Name_Access_Type ) is
+   --|Description>
+   --|  Turn the current compilation unit into a separate before the
+   --|  compilation unit symbol is declared.
+   --||Description>
+
+      Identifier  : Symbol_Identifier_Access_Type;
+      Symbol      : SD.Symbol_Use_Access_Type;
+      Found       : Boolean := False;
+
+
+      procedure Find_Parent_Compilation_Unit 
+         ( Located  : out Boolean ) is
+      --|Description>
+      --|  Search for a package specification with a particular identifier.
+      --||Description>
+
+         Unit : Compilation_Unit_Access_Type := Compilation_Unit.Next;
+
+      begin -- Find_Compilation_Unit
+         Located := False;
+         while Unit /= null loop               -- exhaust with list
+            if Unit.Main /= null then
+               if Unit.Main.Identifier = Identifier then
+                  if Unit.Main.Usage = Function_Body_Entry  or
+                     Unit.Main.Usage = Package_Body_Entry  or
+                     Unit.Main.Usage = Procedure_Body_Entry  or
+                     Unit.Main.Usage = Task_Body_Entry then
+                     Symbol := Unit.Main;
+                     Located := True;
+                     exit;                     -- found, so exit iteration
+                  end if;
+               end if;
+            end if;
+            Unit := Unit.Next;
+         end loop;
+      end Find_Parent_Compilation_Unit;
+
+
+   begin -- Declare_Separate
+      Find_Identifier( Parent.Identifier, False, Identifier, Found );
+      if Found then
+         Find_Parent_Compilation_Unit( Found );
+      end if;
+      if Found then
+         Compilation_Unit.Separate_Unit := True;
+         Compilation_Unit.Parent        := Symbol;
+      end if;
+   end Declare_Separate;
+
+ 
+-- EXIT SCOPE --------------------------------------------------------
+
+   procedure Exit_Scope is
+   --|Description>
+   --|  The current scope stack element is replaced by its parent.
+   --||Description>
+
+   begin -- Exit_Scope
+      Pop_Stack_Element;
+   end Exit_Scope;
+
+
+-- REFERENCE NAME ---------------------------------------------------
+
+   procedure Reference_Name
+      ( Full_Name  : in  AD.Name_Access_Type;
+        Successful : out Boolean ) is
+   --|Description>
+   --|  A reference node link is created after the symbol is found,
+   --|  which corresponds to the Full_Name.
+   --||Description>
+
+        Symbol : SD.Symbol_Use_Access_Type;
+        Found  : Boolean := False;
+
+   begin -- Reference_Name
+
+      -- First find the name
+
+      Find_Name( Full_Name, Symbol, Found );
+
+      -- if the symbol is not a scoped element then ignore it.
+
+      if Found and ( Symbol /= null ) then
+
+         if Symbol.Usage = Accept_Entry or
+            Symbol.Usage = Entry_Entry or
+            Symbol.Usage = Function_Body_Entry or 
+            Symbol.Usage = Function_Declaration_Entry or
+            Symbol.Usage = Procedure_Body_Entry or
+            Symbol.Usage = Procedure_Declaration_Entry then 
+     
+            -- Create a call link from stack=>Full_Name
+   
+            case Stack.Usage is
+               when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                  Append_Chain( Symbol, Stack.SB_Calls );
+               when Package_Body_Entry | Task_Body_Entry =>
+                  Append_Chain( Symbol, Stack.PB_Calls );
+               when others =>
+                  null;
+            end case;
+
+            -- Create an invoked link by Full_Name=>stack
+ 
+            case Symbol.Usage is
+               when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                  Append_Chain( Stack, Symbol.SB_Invoked_By );
+               when Entry_Entry | Function_Declaration_Entry | Procedure_Declaration_Entry =>
+                  Append_Chain( Stack, Symbol.SD_Invoked_By );
+               when others =>
+                  null;
+            end case;
+
+         end if;
+
+      end if;
+
+   end Reference_Name;
+
+
+begin -- Symbol_Manipulation
+
+-- Create a dummy Name_Access_Type for internal Find_Name calls
+
+   Static_Name := new AD.Name_Type'(False,AD.Blank_Identifier,null);
+
+end Symbol_Manipulations;
+
+
+
+
+
+

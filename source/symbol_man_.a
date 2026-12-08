@@ -1,0 +1,109 @@
+with Adaptation_Data;
+with Symbol_Definitions;
+
+use  Symbol_Definitions; -- Kludge to override Ada's operator "=" prejudice
+
+package Symbol_Manipulations is
+
+--|Description>
+--|  Package containing routines which manipulate Ada symbols
+--|  and their linked list chains.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package AD renames Adaptation_Data;
+   package SD renames Symbol_Definitions;
+
+   procedure Create_Alias
+      ( Alias      : in AD.Simple_Identifier_Type;
+        Full_Name  : in AD.Name_Access_Type );
+   --|Description>
+   --|  Renamed data structure is created.
+   --||Description>
+
+   procedure Create_File_Reference
+      ( File_Name  : in AD.Prompt_Input_Type );
+   --|Description>
+   --|  Create a new compilation unit symbol.  This is used to hold
+   --|  with and use chains until the symbol type is discovered by 
+   --|  parser.  
+   --||Description>
+
+   procedure Declare_Identifier
+      ( Identifier : in AD.Simple_Identifier_Type;
+        Entry_Type : in SD.Symbol_Table_Entry_Type );
+   --|Description>
+   --|  A new symbol is created based on the entry type.
+   --||Description>
+
+   procedure Declare_Separate
+      ( Parent     : AD.Name_Access_Type );
+   --|Description>
+   --|  Turn the current compilation unit into a separate before the
+   --|  compilation unit symbol is declared.
+   --||Description>
+
+   procedure Exit_Scope;
+   --|Description>
+   --|  The current scope stack element is replaced by its parent.
+   --||Description>
+
+   procedure Reference_Name
+      ( Full_Name  : in  AD.Name_Access_Type;
+        Successful : out Boolean );
+   --|Description>
+   --|  A reference node link is created after the symbol is found,
+   --|  which corresponds to the Full_Name.
+   --||Description>
+
+
+end Symbol_Manipulations;
+

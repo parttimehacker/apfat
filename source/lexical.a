@@ -1,0 +1,666 @@
+with Ada_Scanner;
+with Symbol_Definitions;
+with Symbol_Manipulations;
+
+package body Lexical_Analyzer is
+
+--|Description>
+--|  This package contains routines which process a valid
+--|  Ada source code character stream, and makes the analyzed
+--|  Ada lexical tokens available to an Ada scanner.
+--|
+--|  Characters are scanned one at a time.  The first character
+--|  will usually determine its lexical category: identifier, 
+--|  number, comment, etc.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Lessons_Learned>
+--|
+--||Lessons_Learned>
+
+--|Contact>
+--|		David Wilson
+--|		Boeing Aerospace
+--|		P.O. Box 3999
+--|		Seattle, WA 98124-2499
+--||Contact>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package AS renames Ada_Scanner;
+   package SD renames Symbol_Definitions;
+   package SM renames Symbol_Manipulations;
+
+   Space : constant Character := ' ';
+   Tab   : constant Character := ' ';
+
+   subtype String_Line_Range_Type is -- a single line of source code
+      Integer range 1 .. 132;
+
+   Input_Line 
+      : String( String_Line_Range_Type ) 
+         := ( others => Space );
+
+   Line_Pointer -- keeps track of the current character position in Input_Line
+      : String_Line_Range_Type  
+         := String_Line_Range_Type'Last ;
+
+   Last_Character_In_Line 
+      : String_Line_Range_Type  
+         := String_Line_Range_Type'First ;
+
+   Current_Character
+      : Character
+         := Space;
+
+   File_Is_Open -- is a simple allready opened flag: prevents open errors
+      : Boolean := False;
+      
+   Input_File 
+      : TI.File_Type;
+
+   Output_File 
+      : TI.File_Type;
+
+
+-- =========================================================================
+-- ========================= HIDDEN OPERATIONS =============================
+-- =========================================================================
+
+
+-- NEXT CH -----------------------------------------------------------------
+
+   procedure NextCh is
+
+   --|Description>
+   --|  Identifies the next available character in the input stream. Performs
+   --|  following: end-of-line => space, funny characters => space, 
+   --|  end-of-file => EOT, 'A'..'Z' => 'a'..'z'.
+   --||Description>
+
+   begin
+   
+      -- Time to read new line of text
+
+      if Line_Pointer > Last_Character_In_Line then
+
+         declare -- yes
+            Chars : Integer range 0 .. String_Line_Range_Type'last;
+         begin
+
+            -- Skip white space
+
+            Chars := 0;
+            while Chars = 0 loop
+               TI.Get_Line( Input_File, Input_Line, Chars );
+               -- Bump the metrics stuff
+               Current_Line_Count      := Current_Line_Count + 1;
+               SD.Metrics.Source_Lines := SD.Metrics.Source_Lines + 1;
+            end loop;
+
+            -- Initialize stuff after new line
+
+            Current_Character      := Space;
+            Last_Character_In_Line := Chars;
+            Line_Pointer           := 1;
+
+         -- Resolve problems
+
+         exception
+
+            when TI.Data_Error =>
+               TI.Put_Line("<<<LA.NextCH>>> Data Exception");
+               Current_Character := ASCII.EOT;
+
+            when TI.End_Error  =>
+               Current_Character := ASCII.EOT;
+
+            when TI.Mode_Error =>
+               TI.Put_Line("<<<LA.NextCH>>> Mode Exception");
+               Current_Character := ASCII.EOT;
+
+            when others     =>
+               TI.Put_Line("<<<LA.NextCH>>> Others Exception");
+               Current_Character := ASCII.EOT;
+         end;
+
+      else
+
+         -- Continue to parse the current good line of source
+
+         Current_Character := Input_Line(Line_Pointer);
+         Line_Pointer      := Line_Pointer + 1;
+
+         -- Convert funnies to spaces
+
+         if Current_Character <= ASCII.US then
+            Current_Character := Space;
+
+         -- Convert upper to lower
+
+         elsif Current_Character in 'A' .. 'Z' then
+            Current_Character :=  Character'Val(Character'Pos('a') +
+                                  Character'Pos(Current_Character) -
+                                  Character'Pos('A'));
+         end if;
+
+      end if;
+
+   end NextCh;
+
+
+-- =========================================================================
+-- ========================= VISIBLE OPERATIONS ============================
+-- =========================================================================
+
+
+-- GET TOKEN ---------------------------------------------------------------
+
+   procedure Get_Token
+      ( Token : out Token_Type ) is
+
+   --|Description>
+   --|  Procedure which gets the next token (a record
+   --|  of its lexical unit type and its integer
+   --|  string value).
+   --||Description>
+
+      CH     : String_Line_Range_Type := 1;
+
+
+      -- SAVE CHARACTER ----------------------------------------------------
+
+      procedure Save_Character is
+
+      --|Description>
+      --|  Procedure which saves the current character,
+      --|  indexed by its lexicon value (integer string
+      --|  value), and calls the Nextch procedure to get
+      --|  the next character.
+      --||Description>
+
+      begin
+
+         -- Add character to string reprsentation if within limits
+
+         if CH < AD.String_Range_Type'last then
+
+            Token.Lexicon(CH) := Current_Character;
+            CH                := CH + String_Line_Range_Type(1);
+
+         end if;
+
+         NextCh;
+
+      end Save_Character;
+
+
+      -- GET IDENTIFIER ------------------------------------------------------
+                              
+      procedure Get_Identifier is
+
+      --|Description>
+      --|  Valid Ada identifiers are constructed from the
+      --|  character stream.
+      --||Description>
+      
+      begin
+
+         Token.Lexical_Unit := Identifier_Lex;
+         Token.Lexicon      := AD.Blank_Identifier;
+         Save_Character;
+
+         -- Add characters to the representation until invalid char found
+
+         loop
+            if (Current_Character not in 'a'..'z') and
+               (Current_Character not in '0'..'9') and 
+               (Current_Character /= '_') then
+               exit;
+            else
+               Save_Character;
+            end if;
+         end loop;
+
+      end Get_Identifier;
+
+
+      -- GET NUMERIC LITERAL ------------------------------------------
+
+      procedure Get_Numeric_Literal is
+
+      --|Description>
+      --|  Procedure which searches for integer, exponential,
+      --|  and hexadecimal values and then calls the 
+      --|  appropriate procedures to save them as their
+      --|  lexicon values (integer string values).
+      --||Description>
+
+
+         -- GET INTEGER ------------------------------------------------
+
+         procedure Get_Integer is
+
+         --|Description>
+	 --|  Procedure which checks to see if the
+	 --|  current character is an integer; if so,
+	 --|  if calls the Save_Character procedure
+	 --|  to save the character as its lexicon
+	 --|  value (integer string value).
+         --||Description>
+
+         begin
+
+            loop
+               if (Current_Character in '0'..'9') or (Current_Character = '_') then
+                  Save_Character;
+               else
+                  exit;
+               end if;
+            end loop;
+
+         end Get_Integer;
+    
+
+         -- GET EXPONENT -------------------------------------------------
+
+         procedure Get_Exponent is
+
+         --|Description>
+	 --|  Procedure which identifies exponential
+	 --|  characters and calls the Save_Character
+	 --|  procedure to save them as their lexicon
+	 --|  value (integer string value).
+         --||Description>
+
+         begin
+
+            Save_Character;
+            if (Current_Character = '+') or (Current_Character = '-') then
+               Save_Character;
+            end if;
+            Get_Integer;
+
+         end Get_Exponent;
+
+
+         -- GET EXTENDED INTEGER -----------------------------------
+      
+         procedure Get_Extended_Integer is
+
+         --|Description>
+	 --|  Procedure which searches for hexadecimal values
+	 --|  and calls the Save_Character procedure to save
+	 --|  them as their lexicon values (integer string
+	 --|  values).
+         --||Description>
+
+         begin
+
+            loop
+              if (Current_Character in '0'..'9') or (Current_Character = '_') or 
+                 (Current_Character in 'a'..'f')  then
+                 Save_Character;
+              else
+                 exit;
+              end if;
+           end loop;
+
+         end Get_Extended_Integer;
+
+         
+      begin -- GET NUMERIC LITERAL
+
+         Token.Lexical_Unit := Numeric_Literal_Lex;
+         Token.Lexicon      := AD.Blank_Identifier;
+         Save_Character;
+
+         Get_Integer;
+
+         if Current_Character = '.' then
+
+            Save_Character;
+            Get_Integer;
+            if Current_Character = 'E' then
+               Save_Character;
+               Get_Exponent;
+            end if;
+
+         elsif Current_Character = '#' then
+
+            Save_Character;
+            Get_Extended_Integer;
+            if Current_Character = '.' then
+               Save_Character;
+               Get_Extended_Integer;
+            end if;
+
+            if Current_Character = '#' then
+               Save_Character;
+               Get_Exponent;
+            end if;       
+
+         end if;     
+
+      end Get_Numeric_Literal;
+
+
+      -- GET CHARACTER LITERAL -------------------------------------
+
+      procedure Get_Character_Literal is
+
+      --|Description>
+      --|  Procedure which searches for character
+      --|  literals and then calls the Save_Character
+      --|  procedure to save them as their lexicon
+      --|  values (integer string values).
+      --||Description>
+
+      begin
+
+         Token.Lexical_Unit := Character_Literal_Lex;
+         Token.Lexicon      := AD.Blank_Identifier;
+         Save_Character;
+
+         -- Check for special character literals '''
+
+         if (Line_Pointer) <= Last_Character_In_Line then
+
+	    if Input_Line(Line_Pointer) = ''' then
+	       Save_Character;
+	       Save_Character;
+	    else
+	    	Token.Lexical_Unit := Delimiter_Lex;
+	    end if;
+
+	 else
+	     Token.Lexical_Unit := Delimiter_Lex;
+	 end if;	    
+
+      end Get_Character_Literal;
+
+
+      -- GET STRING -----------------------------------------------
+
+      procedure Get_String is
+
+      --|Description>
+      --|  Procedure which searches for strings and then
+      --|  calls the Save_Character procedure to save them
+      --|  as their lexicon values (integer string values).
+      --||Description>
+
+      begin
+
+         Token.Lexical_Unit := String_Lex;
+         Token.Lexicon      := AD.Blank_Identifier;
+         Save_Character;
+
+         -- Add chars until """ " or """ or """" found
+
+         loop
+            if Current_Character = '"' then
+               Save_Character;
+               if Current_Character = '"' then
+                  Save_Character;
+               else
+                  exit;
+               end if;
+            else
+               Save_Character;
+            end if;
+         end loop;
+
+      end Get_String;
+
+
+      -- GET COMMENT --------------------------------------------------
+
+      procedure Get_Comment is
+
+      --|Description>
+      --|  Procedure which identifies comments and then
+      --|  bypasses them by going to the next line of
+      --|  code.
+      --||Description>
+
+      begin
+
+         Token.Lexical_Unit := Comment_Lex;
+         Token.Lexicon      := AD.Blank_Identifier;
+         Save_Character;
+
+         if Current_Character = '-' then
+
+            -- If found then trash the rest of the line
+
+            Line_Pointer := String_Line_Range_Type'last;         
+
+            SD.Metrics.Comment_Lines := SD.Metrics.Comment_Lines + 1;
+
+         else
+            Token.Lexical_Unit := Delimiter_Lex;
+         end if;
+
+      end Get_Comment;
+
+
+      -- GET DELIMITER -----------------------------------------------
+
+      procedure Get_Delimiter is
+
+      --|Description>
+      --|  Procedure which identifies specific delimiters
+      --|  and calls the Save_Character procedure to save
+      --|  them as their lexicon values (integer string
+      --|  values).
+      --||Description>
+
+      begin
+
+         Token.Lexical_Unit := Delimiter_Lex;
+         Token.Lexicon      := AD.Blank_Identifier;
+
+         -- Check for the single and double operators
+
+         case Current_Character is
+            when '=' =>
+               Save_Character;
+               if Current_Character = '>' then
+                  Save_Character;
+               end if;
+            when '.' =>
+               Save_Character;
+               if Current_Character = '.' then
+                  Save_Character;
+               end if;
+            when '*' =>
+               Save_Character;
+               if Current_Character = '*' then
+                  Save_Character;
+               end if;
+            when ':' =>
+               Save_Character;
+               if Current_Character = '=' then
+                  Save_Character;
+               end if;
+            when '/' =>
+               Save_Character;
+               if Current_Character = '=' then
+                  Save_Character;
+               end if;
+            when '>' =>
+               Save_Character;
+               if (Current_Character = '=') or (Current_Character = '>') then
+                  Save_Character;
+               end if;
+            when '<' =>
+               Save_Character;
+               if (Current_Character = '=') or (Current_Character = '<') or (Current_Character = '>') then
+                  Save_Character;
+               end if;
+            when '&' | ''' | '(' | ')' | '+' | ',' | '-' | ';' | '|' =>
+               if Current_Character = ';' then
+                  SD.Metrics.Ada_Lines := SD.Metrics.Ada_Lines + 1;
+               end if;
+               Save_Character;
+            when ASCII.EOT =>
+               Token.Lexical_Unit := End_Of_File_Lex;
+            when others =>
+               Token.Lexical_Unit := Unknown_Lex;
+               Save_Character;
+         end case;
+      end Get_Delimiter;
+
+
+   begin -- GET TOKEN
+
+      -- Skip white space
+
+      while (Current_Character = Space) or (Current_Character = Tab) loop 
+         NextCh;
+      end loop;
+
+      -- The first character determines token type
+
+      case Current_Character is 
+
+         when 'a'..'z' =>
+            Get_Identifier;
+
+         when '0'..'9'            =>
+            Get_Numeric_Literal;
+
+         when '''                 =>
+            Get_Character_Literal;
+
+         when '"'                 =>
+            Get_String;
+
+         when '-'                 =>
+            Get_Comment;
+
+         when others              =>
+            Get_Delimiter;
+
+      end case; 
+
+   end Get_Token;
+
+
+   -- OPEN NEW ADA SOURCE FILE --------------------------------------------
+
+   procedure Open_New_Ada_Source_File
+      ( Ada_Src : AD.File_Name_Type ) is
+
+   --|Description>
+   --|  This procedure opens a new ada source file, puts a 
+   --|  message to the user's screen saying that the program
+   --|  is now parsing this file (Parsing> "filename"), and
+   --|  performs initialization functions.
+   --||Description>
+
+   begin
+
+      -- First close the last file
+
+      if File_Is_Open then
+         TI.Close( Input_File );
+      end if;
+
+      TI.Open(File => Input_File,
+              Mode => TI.In_File,
+              Name => Ada_Src );
+      File_Is_Open := True;
+
+      -- Initialize stuff
+
+      Current_Character      := Space;
+      Line_Pointer           := String_Line_Range_Type'last;
+      Last_Character_In_Line := 1; 
+      Current_Line_Count     := 0;
+
+      -- NOTE: this willl restart the scanner module
+
+      AS.Skip_Next_Symbol; 
+
+      -- Create a new compilation unit file structure
+
+      SM.Create_File_Reference( Ada_Src );
+
+      TI.Put("Parsing> ");
+      TI.Put_Line( Ada_Src );
+
+   exception
+
+      when TI.Status_Error =>
+         TI.Put("<<<Error>>> File already open: ");
+         TI.Put_Line(Ada_Src);
+         File_Is_Open := False;
+
+      when TI.Name_Error =>
+         TI.Put("<<<Error>>> File name error or file not found: ");
+         TI.Put_Line(Ada_Src);
+         File_Is_Open := False;
+
+      when TI.Use_Error =>
+         TI.Put("<<<Error>>> File use error: ");
+         TI.Put_Line(Ada_Src);
+         File_Is_Open := False;
+
+      when others          =>
+         TI.Put("<<<Error>>> Unknown file open error on input file name: ");
+         TI.Put_Line(Ada_Src);
+         File_Is_Open := False;
+
+   end Open_New_Ada_Source_File;
+
+
+end Lexical_Analyzer;

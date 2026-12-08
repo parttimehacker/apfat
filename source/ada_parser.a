@@ -1,0 +1,276 @@
+with Ada_Scanner;
+with Lexical_Analyzer;
+with Symbol_Definitions;
+with Symbol_Manipulations;
+with Text_IO;
+with User_Interface;
+
+use Ada_Scanner;
+
+package body Ada_Parser is
+
+--|Description>
+--|  Package which contains routines which parse context clauses,
+--|  with clauses, user clauses, ada compilation units, and Ada
+--|  source files.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Lessons_Learned>
+--|
+--||Lessons_Learned>
+
+--|Contact>
+--|		David Wilson
+--|		Boeing Aerospace
+--|		P.O. Box 3999
+--|		Seattle, WA 98124-2499
+--||Contact>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package AS renames Ada_Scanner;
+   package LA renames Lexical_Analyzer;
+   package SD renames Symbol_Definitions;
+   package SM renames Symbol_Manipulations;
+   package TI renames Text_IO;
+   package UI renames User_Interface;
+   
+
+   Accept_Statement_Terminators  : constant AS.Ada_Symbol_Set_Type 
+      := AS.Ada_Symbol_Set_Type'( AS.Do_Symbol | 
+                                  AS.Semicolon_Symbol | 
+                                  AS.Unknown_Symbol => True,
+                                  others            => False );
+
+   Body_Starters : constant AS.Ada_Symbol_Set_Type 
+      := AS.Ada_Symbol_Set_Type'( AS.Accept_Symbol |
+                                  AS.Begin_Symbol |
+                                  AS.Case_Symbol | 
+                                  AS.End_Symbol | 
+                                  AS.Function_Symbol | 
+                                  AS.Generic_Symbol | 
+                                  AS.Identifier_Symbol | 
+                                  AS.If_Symbol | 
+                                  AS.Loop_Symbol | 
+                                  AS.Package_Symbol | 
+                                  AS.Procedure_Symbol | 
+                                  AS.Raise_Symbol |
+                                  AS.Record_Symbol | 
+                                  AS.Select_Symbol |
+                                  AS.Task_Symbol | 
+                                  AS.Unknown_Symbol => True,
+                                  others            => False );
+
+   Formal_Parameter_Terminators : constant AS.Ada_Symbol_Set_Type 
+      := AS.Ada_Symbol_Set_Type'( AS.LPara_Symbol | 
+                                  AS.RPara_Symbol | 
+                                  AS.Unknown_Symbol => True,
+                                  others            => False );
+
+   Generic_Starters : constant AS.Ada_Symbol_Set_Type 
+      := AS.Ada_Symbol_Set_Type'( AS.Function_Symbol | 
+                                  AS.Package_Symbol | 
+                                  AS.Procedure_Symbol | 
+                                  AS.With_Symbol | 
+                                  AS.Unknown_Symbol => True,
+                                  others            => False );
+
+   Package_Spec_Starters : constant AS.Ada_Symbol_Set_Type 
+      := AS.Ada_Symbol_Set_Type'( AS.Case_Symbol | 
+                                  AS.End_Symbol | 
+                                  AS.Function_Symbol | 
+                                  AS.Generic_Symbol | 
+                                  AS.Package_Symbol | 
+                                  AS.Procedure_Symbol | 
+                                  AS.Record_Symbol | 
+                                  AS.Task_Symbol | 
+                                  AS.Unknown_Symbol => True,
+                                  others            => False );
+
+   Task_Spec_Starters : constant AS.Ada_Symbol_Set_Type 
+      := AS.Ada_Symbol_Set_Type'( AS.End_Symbol        | 
+                                  AS.Entry_Symbol | 
+                                  AS.Unknown_Symbol   => True,
+                                  others              => False );
+
+   Type_Mark_Terminators : constant AS.Ada_Symbol_Set_Type 
+      := AS.Ada_Symbol_Set_Type'( AS.Is_Symbol        | 
+                                  AS.Semicolon_Symbol | 
+                                  AS.Unknown_Symbol   => True,
+                                  others              => False );
+
+
+   Static_Name  : AD.Name_Access_Type 
+      := new AD.Name_Type'(False,AD.Blank_Identifier,null);
+
+
+-- PARSE CONTEXT CLAUSE ------------------------------------------------------------
+
+   procedure Parse_Context_Clause is 
+   --|Description>
+   --|  The context clause of the current input Ada source file is 
+   --|  parsed.  With and use identifiers are declared.
+   --||Description>
+  
+      Use_Found  : Boolean := True;
+      With_Found : Boolean := True;
+
+
+      procedure Parse_With_Clause
+         ( Found : out Boolean ) is
+      --|Description>
+      --|  The with clause of the current input Ada source file is 
+      --|  parsed.  
+      --||Description>
+	 
+      begin
+         if AS.Get_Current_Symbol /= AS.With_Symbol then
+            Found := False;
+         else
+            Found := True;
+            AS.Accept_Symbol( AS.With_Symbol );
+            SM.Declare_Identifier( AS.Get_Current_Lexicon, SD.With_Entry );
+            AS.Accept_Symbol( AS.Identifier_Symbol );
+            loop
+	       if AS.Get_Current_Symbol /= AS.Comma_Symbol then
+                  exit;
+               else
+                  AS.Accept_Symbol( AS.Comma_Symbol );
+                  SM.Declare_Identifier( AS.Get_Current_Lexicon, SD.With_Entry );
+                  AS.Accept_Symbol( AS.Identifier_Symbol );
+               end if;
+            end loop;
+            AS.Accept_Symbol( AS.Semicolon_Symbol );
+         end if;
+      exception
+         when AS.Syntax_Error =>
+            Found := False;
+      end Parse_With_Clause;
+
+
+      procedure Parse_Use_Clause
+         ( Found : out Boolean ) is
+      --|Description>
+      --|  The with clause of the current input Ada source file is 
+      --|  parsed.  
+      --||Description>
+
+      begin
+         if AS.Get_Current_Symbol /= AS.Use_Symbol then
+            Found := False;
+         else
+            Found := True;
+            AS.Accept_Symbol( AS.Use_Symbol );
+            SM.Declare_Identifier( AS.Get_Current_Lexicon, SD.Use_Entry );
+            AS.Accept_Symbol( AS.Identifier_Symbol );
+            loop
+	       if AS.Get_Current_Symbol /= AS.Comma_Symbol then
+                  exit;
+               else
+                  AS.Accept_Symbol( AS.Comma_Symbol );
+                  SM.Declare_Identifier( AS.Get_Current_Lexicon, SD.Use_Entry );
+                  AS.Accept_Symbol( AS.Identifier_Symbol );
+               end if;
+            end loop;
+            AS.Accept_Symbol( AS.Semicolon_Symbol );
+         end if;
+      exception
+         when AS.Syntax_Error =>
+            Found := False;
+      end Parse_Use_Clause;
+      
+   begin
+      while With_Found loop
+         Parse_With_Clause( With_Found );
+	 if With_Found then
+            Use_Found := True;
+            while Use_Found loop
+               Parse_Use_Clause( Use_Found );
+            end loop;
+         end if;
+      end loop;
+   end Parse_Context_Clause;
+
+
+   procedure Parse_Compilation_Unit;
+   --|Description>
+   --|  Parses an Ada compilation unit.  This is a recursive descent compiler 
+   --|  (brain damaged).  The body is a separate because of its size.
+   --||Description>
+
+ 
+   procedure Parse_Ada_Source_Files is
+   --|Description>
+   --|  Parses a collection of Ada source files.  The current file name is obtained from the 
+   --|  user interface package, it is opened, and parsed by a simplified recursive descent
+   --|  compiler.
+   --||Description>
+
+      Options    : UI.Option_Type;   
+      Successful : Boolean := False;
+	 
+   begin
+      loop
+         UI.Get_Options( Options );
+         if Options.File_List_Expired then
+            exit;
+         else
+            LA.Open_New_Ada_Source_File ( Options.Input_File );
+            Parse_Context_Clause;
+            Parse_Compilation_Unit;
+         end if;
+      end loop;
+   end Parse_Ada_Source_Files;
+
+   procedure Parse_Compilation_Unit is separate;
+         
+begin
+   null;
+end Ada_Parser;

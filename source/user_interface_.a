@@ -1,0 +1,81 @@
+with Adaptation_Data;
+
+package User_Interface is
+--|Description>
+--|  This package contains procedures which implement
+--|  all menus and interactions with the Apfat user.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package AD renames Adaptation_Data;
+
+   type Option_Type is
+      record
+         File_List_Expired : Boolean := False;
+         Input_File        : AD.File_Name_Type := ( others => ' ' );
+      end record;
+
+   procedure Get_Options
+      ( Options : out Option_Type ); 
+   --|Description>
+   --|  This procedure generates the initial APFAT display on the
+   --|  user's screen and prompts the user to enter the filename
+   --|  of the input files.  It then opens the input files.
+   --||Description>
+
+   procedure Process_User_Commands;
+   --|Description>
+   --|  This procedure calls the Menu procedure to display the main
+   --|  "Objects" menu to the user, and then calls the appropriate
+   --|  procedures to implement the user's choice.
+   --||Description>
+
+end User_Interface;

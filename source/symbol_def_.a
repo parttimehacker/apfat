@@ -1,0 +1,218 @@
+with Adaptation_Data;
+
+package Symbol_Definitions is
+
+--|Description>
+--|  Package Symbol_Definitions contains the type 
+--|  declarations used by the Ada components of the
+--|  APFAT tool.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package AD renames Adaptation_Data;
+
+
+-- Forward type declarations used by access type definitions
+
+   type Compilation_Unit_Type;
+
+   type Symbol_Chain_Type;
+
+   type Symbol_Identifier_Type;
+
+   type Symbol_Line_Type;
+
+   type Symbol_Table_Entry_Type is
+      ( Accept_Entry,           Alias_Entry,
+        Function_Body_Entry,    Function_Declaration_Entry, 
+        Entry_Entry,            Exception_Entry,
+        Package_Body_Entry,     Package_Declaration_Entry,
+        Procedure_Body_Entry,   Procedure_Declaration_Entry,  
+        Task_Body_Entry,        Task_Declaration_Entry,
+        Use_Entry,              With_Entry );
+
+   Type Symbol_Use_Type 
+      ( Usage : Symbol_Table_Entry_Type );
+
+
+-- Access type declarations used by link list record definitions
+
+   type Compilation_Unit_Access_Type 
+      is access Compilation_Unit_Type;
+
+   type Symbol_Chain_Access_Type is
+      access Symbol_Chain_Type;
+
+   type Symbol_Identifier_Access_Type is
+      access Symbol_Identifier_Type;
+
+   type Symbol_Line_Access_Type is
+      access Symbol_Line_Type;
+
+   type Symbol_Use_Access_Type is
+      access Symbol_Use_Type;
+
+
+-- Record declarations of symbol table structures
+
+   type Compilation_Unit_Type is
+      record
+         Name          : AD.Prompt_Input_Type;
+         Withs         : Symbol_Chain_Access_Type;
+         Uses          : Symbol_Chain_Access_Type;
+         Main          : Symbol_Use_Access_Type;
+         Separate_Unit : Boolean := False;
+         Parent        : Symbol_Use_Access_Type;
+         Next          : Compilation_Unit_Access_Type;
+      end record;
+
+   type Symbol_Chain_Type is
+      record
+         Chain : Symbol_Use_Access_Type;
+         Line  : Symbol_Line_Access_Type;
+         Next  : Symbol_Chain_Access_Type;
+      end record;
+
+   type Symbol_Identifier_Type is
+      record
+         Name  : AD.Simple_Identifier_Type;
+         Chain : Symbol_Chain_Access_Type;
+         Left  : Symbol_Identifier_Access_Type;
+         Right : Symbol_Identifier_Access_Type;
+      end record;
+
+   type Symbol_Line_Type is
+      record
+         Number : Integer := 0;
+         Next   : Symbol_Line_Access_Type;
+      end record;
+
+   type Symbol_Use_Type ( Usage : Symbol_Table_Entry_Type ) is
+      record
+         Identifier          : Symbol_Identifier_Access_Type;
+         Unit_Reference      : Compilation_Unit_Access_Type;
+         Declared_In         : Symbol_Use_Access_Type;
+
+         case Usage is 
+            when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+               SB_Declares   : Symbol_Chain_Access_Type;
+               SB_Invoked_By : Symbol_Chain_Access_Type;   
+               SB_Calls      : Symbol_Chain_Access_Type;   
+               SB_Handler    : Boolean := False;
+               SB_Raises     : Symbol_Chain_Access_Type;
+               SB_Traversed  : Boolean := False;
+
+            when Alias_Entry =>
+               References    : Symbol_Use_Access_Type;
+
+            when Exception_Entry =>
+               Raised_In     : Symbol_Use_Access_Type;
+
+            when Function_Declaration_Entry | Entry_Entry | Procedure_Declaration_Entry =>
+               SD_Declares   : Symbol_Chain_Access_Type;
+               SD_Invoked_By : Symbol_Chain_Access_Type;
+               SD_Body       : Symbol_Use_Access_Type;
+               SD_Traversed  : Boolean := False;
+            
+            when  Package_Body_Entry | Task_Body_Entry =>
+               PB_Declares   : Symbol_Chain_Access_Type;
+               PB_Calls      : Symbol_Chain_Access_Type;
+               PB_Handler    : Boolean := False;
+               PB_Raises     : Symbol_Chain_Access_Type;
+               PB_Traversed  : Boolean := False;
+
+            when Package_Declaration_Entry | Task_Declaration_Entry =>
+               PD_Declares   : Symbol_Chain_Access_Type;
+               PD_Body       : Symbol_Use_Access_Type;
+               PD_Traversed  : Boolean := False;
+
+            when Use_Entry =>
+               Use_Unit      : Symbol_Use_Access_Type;
+
+            when With_Entry =>
+               Available     : Boolean := False;
+               Visible       : Boolean := False;
+               With_Unit     : Symbol_Use_Access_Type;
+
+         end case;
+      end record;
+
+   type Metrics_Type is
+      record
+         Packages       : Integer := 0;
+         Procedures     : Integer := 0;
+         Functions      : Integer := 0;
+         Tasks          : Integer := 0;
+         Exceptions     : Integer := 0;
+         Rendezvous     : Integer := 0;
+         Source_Lines   : Integer := 0;
+         Ada_Lines      : Integer := 0;
+         Comment_Lines  : Integer := 0;
+      end record;
+
+-- OBJECTS ------------------------------------------------
+
+   Concurrent_Logic_Path 
+      : Symbol_Chain_Access_Type      := null;
+
+   Identifier_Tree
+      : Symbol_Identifier_Access_Type := null;
+
+   Main_Logic_Path
+      : Symbol_Use_Access_Type        := null;
+
+   System_Compilation_Units
+      : Compilation_Unit_Access_Type  := null;
+
+   Metrics 
+      : Metrics_Type;
+
+end Symbol_Definitions;

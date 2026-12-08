@@ -1,0 +1,645 @@
+separate ( Ada_Parser )
+
+procedure Parse_Compilation_Unit is
+--|Description>
+--|  Procedure which parses an Ada compilation unit.  This is a
+--|  recursive descent compiler (brain damaged).  It is separate
+--|  because of its size.
+--||Description>
+
+   Current_Token      : LA.Token_Type;
+   Found              : Boolean             := False;
+   Name               : AD.Name_Access_Type := null;
+   Un_Named_Exception : AD.Simple_Identifier_Type 
+      := "UNNAMED EXCEPTION                               ";
+
+   procedure Parse_Ada_Name
+      ( Name : in out AD.Name_Access_Type );
+   --|Description>
+   --|  Procedure which parses an Ada name.
+   --|  Note:  This is a recursive forward
+   --|         declaration.
+   --||Description>
+
+
+   procedure Parse_Body;
+   --|Description>
+   --|  Procedure which parses Ada bodies for major symbols
+   --|  (Accept, Function, Generic, Package, Procedure, Begin, 
+   --|  etc.) and then calls appropriate routines to further
+   --|  parse the symbols.
+   --|  Note:  This is a recursive forward
+   --|         declaration.
+   --||Description>
+
+
+   procedure Parse_Function_Symbol;
+   --|Description>
+   --|  Procedure which parses the Ada function symbol.
+   --|  Note:  This is a recursive forward
+   --|         declaration.
+   --||Description>
+
+
+   procedure Parse_Generic_Symbol;
+   --|Description>
+   --|  Procedure which parses the Ada generic symbol.
+   --|  Note:  This is a recursive forward
+   --|         declaration.
+   --||Description>
+
+
+   procedure Parse_Package_Specification;
+   --|Description>
+   --|  Procedure which parses Ada specifications for major
+   --|  symbols (Function, Generic, Package, Procedure, 
+   --|  Private, Task, Case, etc.) and then calls the appropriate
+   --|  routines to further parse the symbols. 
+   --|  Note:  This is a recursive forward
+   --|         declaration.
+   --||Description>
+
+
+   procedure Parse_Package_Symbol;
+   --|Description>
+   --|  Procedure which parses the Ada package symbol.
+   --|  Note:  This is a recursive forward
+   --|         declaration.
+   --||Description>
+
+
+   procedure Parse_Procedure_Symbol;
+   --|Description>
+   --|  Procedure which parses the Ada procedure symbol.
+   --|  Note:  This is a recursive forward
+   --|         declaration.
+   --||Description>
+
+
+   procedure Parse_Task_Symbol;
+   --|Description>
+   --|  Procedure which parses the Ada task symbol.
+   --|  Note:  This is a recursive forward
+   --|         declaration.
+   --||Description>
+
+
+-- PARSE ACCEPT_SYMBOL ---------------------------------------------------------
+
+   procedure Parse_Accept_Symbol is
+   --|Description>
+   --|  Procedure which parses the Ada accept symbol.
+   --||Description>
+
+      Simple_Name     : AD.Name_Access_Type := null;
+
+   begin
+      AS.Accept_Symbol( AS.Accept_Symbol );
+      Parse_Ada_Name( Name );
+      Simple_Name := Name;
+      while Simple_Name.Continued loop
+         Simple_Name := Simple_Name.Next;
+      end loop;
+      SM.Declare_Identifier( Simple_Name.Identifier, SD.Accept_Entry );
+      AD.Delete_Name( Name );
+      AS.Skip_Symbols_Until_Terminator_Found( Accept_Statement_Terminators );
+      if AS.Get_Current_Symbol = AS.Do_Symbol then
+         AS.Accept_Symbol( AS.Do_Symbol );
+         Parse_Body;
+      else
+         SM.Exit_Scope;
+      end if;
+   end Parse_Accept_Symbol;
+
+
+-- PARSE ADA NAME --------------------------------------------------------------
+
+   procedure Parse_Ada_Name
+      ( Name : in out AD.Name_Access_Type ) is
+   --|Description>
+   --|  Procedure which parses an Ada name.
+   --||Description>
+
+      Found : Boolean             := False;
+
+   begin
+      while AS.Get_Current_Symbol = AS.Identifier_Symbol loop
+         AD.Append_Identifier_To_Name( AS.Get_Current_Lexicon, Name );
+         AS.Accept_Symbol( AS.Identifier_Symbol );
+         if AS.Get_Current_Symbol = AS.Period_Symbol then
+            AS.Skip_Next_Symbol;
+         end if;         
+      end loop;
+   exception 
+      when others =>
+         TI.Put_Line("<DBG> others trap Parse_Ada_Name <DBG>");
+   end Parse_Ada_Name;
+
+
+-- PARSE TYPE MARK -------------------------------------------------------------
+
+   procedure Parse_Type_Mark is
+   --|Description>
+   --|  Procedure which parses the Ada type mark.
+   --||Description>
+
+   begin
+      AS.Skip_Symbols_Until_Terminator_Found( Type_Mark_Terminators );
+   exception 
+      when others =>
+         TI.Put_Line("<DBG> others trap Parse_Type_Mark <DBG>");
+   end Parse_Type_Mark;
+
+
+-- PARSE FORMAL PARAMETERS -----------------------------------------------------
+
+   procedure Parse_Formal_Parameters is
+   --|Description>
+   --|  Procedure which parses Ada formal parameters.
+   --||Description>
+
+      Parens : Integer := 0;
+
+   begin
+      if AS.Get_Current_Symbol = AS.LPara_Symbol then
+         AS.Accept_Symbol( AS.LPara_Symbol );
+         Parens := Parens + 1;
+         loop
+            AS.Skip_Symbols_Until_Terminator_Found( Formal_Parameter_Terminators );
+            if AS.Get_Current_Symbol = AS.RPara_Symbol then
+               AS.Accept_Symbol( AS.RPara_Symbol );
+               Parens := Parens - 1;
+               if Parens <= 0 then
+                  exit;
+               end if;
+            else
+               AS.Accept_Symbol( AS.LPara_Symbol );
+               Parens := Parens + 1;
+            end if;
+         end loop;
+      end if;
+   exception 
+      when others =>
+         TI.Put_Line("<DBG> others trap Parse_Formal_Parameters <DBG>");
+   end Parse_Formal_Parameters;
+
+
+-- PARSE BODY ---------------------------------------------------------------------
+
+   procedure Parse_Body is
+   --|Description>
+   --|  Procedure which parses Ada bodies for major symbols
+   --|  (Accept, Function, Generic, Package, Procedure, Begin, 
+   --|  etc.) and then calls appropriate routines to further
+   --|  parse the symbols.
+   --||Description>
+
+      Begin_Block     : Boolean := False;
+      Current_Lexicon : AD.Simple_Identifier_Type;
+      Found           : Boolean := False;
+      Name            : AD.Name_Access_Type := null;
+      Nested_Count    : Integer := 1;
+      Simple_Name     : AD.Name_Access_Type := null;
+
+   begin 
+      loop
+         AS.Skip_Symbols_Until_Terminator_Found( Body_Starters );
+         case AS.Get_Current_Symbol is
+            when AS.Accept_Symbol =>
+               Parse_Accept_Symbol;
+            when AS.Function_Symbol =>
+               Parse_Function_Symbol;
+            when AS.Generic_Symbol =>
+               Parse_Generic_Symbol;
+            when AS.Package_Symbol =>
+               Parse_Package_Symbol;
+            when AS.Procedure_Symbol =>
+               Parse_Procedure_Symbol;
+            when AS.Task_Symbol =>
+               Parse_Task_Symbol;
+            when AS.Case_Symbol | AS.Record_Symbol | AS.Loop_Symbol | 
+                 AS.If_Symbol | AS.Select_Symbol =>
+               AS.Skip_Next_Symbol;
+               Nested_Count := Nested_Count + 1;
+            when AS.Begin_Symbol =>
+               AS.Skip_Next_Symbol;
+               if Begin_Block then
+                  Nested_Count := Nested_Count + 1;
+               else
+                  Begin_Block := True;
+               end if;
+            when AS.End_Symbol =>
+               Nested_Count := Nested_Count - 1;
+               AS.Accept_Symbol( AS.End_Symbol );
+               if Nested_Count <= 0 then
+                  if AS.Get_Current_Symbol = AS.Identifier_Symbol then
+                     AS.Accept_Symbol( AS.Identifier_Symbol );
+                  end if;
+                  AS.Skip_Next_Symbol;
+                  exit;
+               else
+                  AS.Skip_Next_Symbol;
+               end if;
+            when AS.Raise_Symbol =>
+               AS.Accept_Symbol( AS.Raise_Symbol );
+               if AS.Get_Current_Symbol = AS.Identifier_Symbol then
+                  Parse_Ada_Name( Name );
+                  Simple_Name := Name;
+                  while Simple_Name.Continued loop
+                     Simple_Name := Simple_Name.Next;
+                  end loop;
+                  SM.Declare_Identifier( Simple_Name.Identifier, SD.Exception_Entry );
+                  AD.Delete_Name( Name );
+               else
+                  SM.Declare_Identifier( Un_Named_Exception,  SD.Exception_Entry );
+               end if;
+            when others => -- AS.Identifier_Symbol 
+               Parse_Ada_Name( Name );
+               SM.Reference_Name( Name, Found );
+               AD.Delete_Name( Name );
+         end case;
+      end loop;
+      SM.Exit_Scope;
+   exception 
+      when others =>
+         TI.Put_Line("<DBG> others trap in Parse_Body <DBG>");
+   end Parse_Body;
+
+
+-- PARSE FUNCTION SYMBOL ----------------------------------------------------------
+
+   procedure Parse_Function_Symbol is
+   --|Description>
+   --|  Procedure which parses the Ada function symbol.
+   --||Description>
+
+      Current_Lexicon : AD.Simple_Identifier_Type;
+
+   begin
+      AS.Accept_Symbol( AS.Function_Symbol );
+      if AS.Get_Current_Symbol = AS.Identifier_Symbol or
+         AS.Get_Current_Symbol = AS.String_Symbol then
+         Current_Lexicon := AS.Get_Current_Lexicon;
+         AS.Skip_Next_Symbol;
+         Parse_Formal_Parameters;
+         if AS.Get_Current_Symbol = AS.Return_Symbol then
+            AS.Accept_Symbol( AS.Return_Symbol );
+            Parse_Type_Mark;
+         end if;
+         if AS.Get_Current_Symbol = AS.Is_Symbol then
+            AS.Accept_Symbol( AS.Is_Symbol );
+            if AS.Get_Current_Symbol = AS.Separate_Symbol then
+               AS.Accept_Symbol( AS.Separate_Symbol );
+               AS.Accept_Symbol( AS.Semicolon_Symbol );
+            else
+               SM.Declare_Identifier( Current_Lexicon, SD.Function_Body_Entry );
+               if AS.Get_Current_Symbol = AS.New_Symbol then
+                  AS.Accept_Symbol( AS.New_Symbol );
+                  SM.Exit_Scope;
+               else
+                   Parse_Body;
+               end if;
+            end if;
+         else
+            AS.Accept_Symbol( AS.Semicolon_Symbol );
+            SM.Declare_Identifier( Current_Lexicon, SD.Function_Declaration_Entry );
+            SM.Exit_Scope;
+         end if;
+      end if;
+   exception 
+      when others =>
+         TI.Put_Line("<DBG> others trap Parse_Function_Symbol <DBG>");
+   end Parse_Function_Symbol;
+
+
+-- PARSE GENERIC SYMBOL -----------------------------------------------------------
+
+   procedure Parse_Generic_Symbol is
+   --|Description>
+   --|  Procedure which parses the Ada generic symbol.
+   --||Description>
+
+   begin
+
+      AS.Accept_Symbol( AS.Generic_Symbol );
+      loop
+         AS.Skip_Symbols_Until_Terminator_Found( Generic_Starters );
+         case AS.Get_Current_Symbol is
+            when AS.Function_Symbol  =>
+               Parse_Function_Symbol;
+               exit;
+            when AS.Package_Symbol   =>
+               Parse_Package_Symbol;
+               exit;
+            when AS.Procedure_Symbol =>
+               Parse_Procedure_Symbol;
+               exit;
+            when others              =>
+               AS.Accept_Symbol( AS.With_Symbol );
+               AS.Skip_Next_Symbol;
+         end case;
+      end loop;
+
+   end Parse_Generic_Symbol;
+
+
+-- PARSE PACKAGE SPECIFICATION ----------------------------------------------------
+
+   procedure Parse_Package_Specification is
+   --|  Procedure which parses Ada specifications for major
+   --|  symbols (Function, Generic, Package, Procedure, 
+   --|  Private, Task, Case, etc.) and then calls the appropriate
+   --|  routines to further parse the symbols. 
+   --||Description>
+
+      Done : Boolean := False;
+
+      procedure Parse_Basic_Declarative_Item is
+
+      --|Description>
+      --||Description>
+
+         Nested_End_Count : Integer := 0;
+         Current_Lexicon  : AD.Simple_Identifier_Type;
+
+      begin
+         Done := False;
+         loop
+            AS.Skip_Symbols_Until_Terminator_Found( Package_Spec_Starters );
+            case AS.Get_Current_Symbol is
+               when AS.Function_Symbol =>
+                  Parse_Function_Symbol;
+                  Done := True;
+                  exit;
+               when AS.Generic_Symbol =>
+                  Parse_Generic_Symbol;
+                  Done := True;
+                  exit;
+               when AS.Package_Symbol =>
+                  Parse_Package_Symbol;
+                  Done := True;
+                  exit;
+               when AS.Procedure_Symbol =>
+                  Parse_Procedure_Symbol;
+                  Done := True;
+                  exit;
+               when AS.Private_Symbol =>
+                  exit;
+               when AS.Task_Symbol =>
+                  Parse_Task_Symbol;
+                  Done := True;
+                  exit;
+               when AS.Case_Symbol | AS.Record_Symbol =>
+                  Nested_End_Count := Nested_End_Count + 1;
+                  AS.Skip_Next_Symbol;
+               when others =>  -- AS.End_Symbol =>
+                  if Nested_End_Count > 0 then
+                     Nested_End_Count := Nested_End_Count - 1;
+                     AS.Accept_Symbol( AS.End_Symbol );
+                     if AS.Get_Current_Symbol = AS.Case_Symbol then
+                        AS.Skip_Next_Symbol;
+                     elsif AS.Get_Current_Symbol = AS.Record_Symbol then
+                        AS.Skip_Next_Symbol;
+                     else 
+                        AS.Skip_Next_Symbol;
+                     end if;
+                  else
+                     exit;
+                  end if;
+            end case;
+         end loop;
+      exception 
+         when others =>
+            TI.Put_Line("<DBG> others trap Parse_Basic_Declarative_Item <DBG>");
+      end Parse_Basic_Declarative_Item;
+
+
+   begin -- PARSE PACKAGE SPECIFICATION
+      loop
+         Parse_Basic_Declarative_Item;
+         if not Done then
+            exit;
+         end if; 
+      end loop;
+      if AS.Get_Current_Symbol =  AS.Private_Symbol then
+         AS.Accept_Symbol( AS.Private_Symbol );
+         Done := False;
+         loop
+            Parse_Basic_Declarative_Item;
+            if not Done then
+               exit;
+            end if; 
+         end loop;
+      end if;
+      AS.Accept_Symbol( AS.End_Symbol );
+      AS.Accept_Symbol( AS.Identifier_Symbol );
+      AS.Accept_Symbol( AS.Semicolon_Symbol );
+   exception
+      when AS.Syntax_Error =>
+         TI.Put_Line("<Warning> Syntax error in Parse_Package_Specification <Warning>");
+      when others =>
+         TI.Put_Line("<DBG> others trap Parse_Package_Specification <DBG>");
+   end Parse_Package_Specification;
+
+
+   procedure Parse_Package_Symbol is
+   --|Description>
+   --|  Procedure which parses the Ada package symbol.
+   --||Description>
+
+      Current_Lexicon : AD.Simple_Identifier_Type;
+
+   begin
+      AS.Accept_Symbol( AS.Package_Symbol );
+      if AS.Get_Current_Symbol = AS.Body_Symbol then
+         AS.Accept_Symbol( AS.Body_Symbol );
+         Current_Lexicon := AS.Get_Current_Lexicon;
+         AS.Accept_Symbol( AS.Identifier_Symbol );
+         AS.Accept_Symbol( AS.Is_Symbol );
+         if AS.Get_Current_Symbol = AS.Separate_Symbol then
+            AS.Accept_Symbol( AS.Separate_Symbol );
+            AS.Accept_Symbol( AS.Semicolon_Symbol );
+         else
+            SM.Declare_Identifier( Current_Lexicon, SD.Package_Body_Entry );
+            Parse_Body;
+         end if;
+      else
+         Current_Lexicon := AS.Get_Current_Lexicon;
+         AS.Accept_Symbol( AS.Identifier_Symbol );
+         if AS.Get_Current_Symbol = AS.Renames_Symbol then
+            AS.Accept_Symbol( AS.Renames_Symbol );
+            Static_Name.Identifier := AS.Get_Current_Lexicon;
+            SM.Create_Alias( Current_Lexicon, Static_Name );
+            while AS.Get_Current_Symbol /= AS.Semicolon_Symbol loop
+               AS.Skip_Next_Symbol;
+            end loop;
+            AS.Accept_Symbol( AS.Semicolon_Symbol );
+         else
+            SM.Declare_Identifier( Current_Lexicon, SD.Package_Declaration_Entry );
+            AS.Accept_Symbol( AS.Is_Symbol );
+            if AS.Get_Current_Symbol = AS.New_Symbol then
+               AS.Accept_Symbol( AS.New_Symbol );
+            else
+               Parse_Package_Specification;
+            end if;
+            SM.Exit_Scope;
+         end if;
+      end if;
+   exception 
+      when others =>
+         TI.Put_Line("<DBG> others trap in Parse_Package_Symbol <DBG>");
+   end Parse_Package_Symbol;
+
+
+-- PARSE PROCEDURE SYMBOL ----------------------------------------------------------
+
+   procedure Parse_Procedure_Symbol is
+   --|Description>
+   --|  Procedure which parses the Ada procedure symbol.
+   --||Description>
+
+      Current_Lexicon : AD.Simple_Identifier_Type;
+
+   begin
+      AS.Accept_Symbol( AS.Procedure_Symbol );
+      Current_Lexicon := AS.Get_Current_Lexicon;
+      AS.Accept_Symbol( AS.Identifier_Symbol );
+      Parse_Formal_Parameters;
+      if AS.Get_Current_Symbol = AS.Is_Symbol then
+         AS.Accept_Symbol( AS.Is_Symbol );
+         if AS.Get_Current_Symbol = AS.Separate_Symbol then
+            AS.Accept_Symbol( AS.Separate_Symbol );
+            AS.Accept_Symbol( AS.Semicolon_Symbol );
+         else
+            SM.Declare_Identifier( Current_Lexicon, SD.Procedure_Body_Entry );
+            if AS.Get_Current_Symbol = AS.New_Symbol then
+               AS.Accept_Symbol( AS.New_Symbol );
+               SM.Exit_Scope;
+            else
+                Parse_Body;
+            end if;
+         end if;
+      else
+         AS.Accept_Symbol( AS.Semicolon_Symbol );
+         SM.Declare_Identifier( Current_Lexicon, SD.Procedure_Declaration_Entry );
+         SM.Exit_Scope;
+      end if;
+   exception 
+      when others =>
+         TI.Put_Line("<DBG> others trap in Parse_Procedure_Symbol <DBG>");
+   end Parse_Procedure_Symbol;
+
+-- PARSE TASK SYMBOL ----------------------------------------------------------
+
+   procedure Parse_Task_Symbol is
+   --|Description>
+   --|  Procedure which parses the Ada task symbol.
+   --||Description>
+
+
+      Current_Lexicon : AD.Simple_Identifier_Type;
+
+
+      procedure Parse_Task_Specification is
+
+      --|Description>
+      --|  Proceduew which parses the Ada task specification.
+      --||Description>
+
+      begin
+         SM.Declare_Identifier( AS.Get_Current_Lexicon, SD.Task_Declaration_Entry );
+         AS.Accept_Symbol( AS.Identifier_Symbol );
+         if AS.Get_Current_Symbol = AS.Is_Symbol then
+            AS.Accept_Symbol( AS.Is_Symbol );
+            loop
+               AS.Skip_Symbols_Until_Terminator_Found( Task_Spec_Starters );
+               case AS.Get_Current_Symbol is
+                  when AS.Entry_Symbol =>
+                     AS.Accept_Symbol( AS.Entry_Symbol );
+                     SM.Declare_Identifier( AS.Get_Current_Lexicon, SD.Entry_Entry );
+                     AS.Accept_Symbol( AS.Identifier_Symbol );
+                     SM.Exit_Scope;
+                  when others          =>
+                     AS.Accept_Symbol( AS.End_Symbol );
+                     if AS.Get_Current_Symbol = AS.Identifier_Symbol then
+                        AS.Accept_Symbol( AS.Identifier_Symbol );
+                     end if;
+                     SM.Exit_Scope;
+                     exit;
+               end case;
+            end loop;
+         end if;
+         SM.Exit_Scope;         
+      end Parse_Task_Specification;
+
+
+   begin
+      AS.Accept_Symbol( AS.Task_Symbol );
+      case AS.Get_Current_Symbol is
+         when AS.Body_Symbol       =>
+            AS.Accept_Symbol( AS.Body_Symbol );
+            Current_Lexicon := AS.Get_Current_Lexicon;
+            AS.Accept_Symbol( AS.Identifier_Symbol );
+            AS.Accept_Symbol( AS.Is_Symbol );
+            if AS.Get_Current_Symbol = AS.Separate_Symbol then
+               AS.Accept_Symbol( AS.Separate_Symbol );
+               AS.Accept_Symbol( AS.Semicolon_Symbol );
+            else
+               SM.Declare_Identifier( AS.Get_Current_Lexicon, SD.Task_Body_Entry );
+               Parse_Body;
+            end if;
+         when AS.Identifier_Symbol =>
+            Parse_Task_Specification;
+         when others               =>
+            AS.Accept_Symbol( AS.Type_Symbol );
+            Parse_Task_Specification;
+      end case;
+   exception 
+      when others =>
+         TI.Put_Line("<DBG> others trap in Parse_Task_Symbol <DBG>");
+   end Parse_Task_Symbol;
+
+
+begin
+   case AS.Get_Current_Symbol is
+      when AS.Generic_Symbol =>
+         Parse_Generic_Symbol;
+      when AS.Package_Symbol =>
+         Parse_Package_Symbol;
+      when AS.Procedure_Symbol =>
+         Parse_Procedure_Symbol;
+      when AS.Function_Symbol =>
+         Parse_Function_Symbol;
+      when AS.Separate_Symbol =>
+         AS.Accept_Symbol( AS.Separate_Symbol );
+         AS.Accept_Symbol( AS.LPara_Symbol );
+         Parse_Ada_Name( Name );
+         SM.Declare_Separate( Name );
+         AD.Delete_Name( Name );
+         AS.Accept_Symbol( AS.RPara_Symbol );
+         case AS.Get_Current_Symbol is
+            when AS.Package_Symbol =>
+               Parse_Package_Symbol;
+            when AS.Procedure_Symbol =>
+               Parse_Procedure_Symbol;
+            when AS.Function_Symbol =>
+               Parse_Function_Symbol;
+            when AS.Task_Symbol =>
+               Parse_Task_Symbol;
+            when others =>
+               TI.Put_Line("<Error> Unexpected symbol encountered <Error>");
+         end case;
+      when others =>
+         TI.Put_Line("<Error> Unexpected symbol encountered <Error>");
+   end case;
+exception
+   when TI.End_Error =>
+      TI.Put_Line("<<<ERROR>>> End Error trap in Parse Design Library Unit.");
+   when others =>
+      TI.Put_Line("<<<ERROR>>> others trap in Parse Design Library Unit.");
+end Parse_Compilation_Unit;
+
+
+
+
+

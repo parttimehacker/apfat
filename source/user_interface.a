@@ -1,0 +1,471 @@
+with Symbol_UI;
+with Text_IO;
+
+package body User_Interface is
+
+--|Description>
+--|  This package contains procedures which implement
+--|  all menus and interactions with the Apfat user.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Lessons_Learned>
+--|
+--||Lessons_Learned>
+
+--|Contact>
+--|		David Wilson
+--|		Boeing Aerospace
+--|		P.O. Box 3999
+--|		Seattle, WA 98124-2499
+--||Contact>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package SU renames Symbol_UI;
+   package TI renames Text_IO;
+
+   First_Time_Flag : Boolean := True;
+
+   Multi_Files 
+      : TI.File_Type;
+
+   Output_File 
+      : TI.File_Type;
+
+   Output_File_Opened : Boolean := False;
+
+
+   procedure Prompt_User
+      ( Prompt_String : in  String; -- AD.Prompt_Output_Type;
+        Answer        : out String; -- AD.Prompt_Input_Type;
+        Last_Char     : out Natural ) is
+   --|Description>
+   --|  This procedure prompts the user for input data
+   --|  and reads in the data.
+   --||Description>
+
+      Chars : Integer := 0;
+
+   begin
+      TI.New_Line;
+      TI.Put_Line( Prompt_String );
+      TI.Put("APFAT> ");
+      TI.Get_Line( Answer, Chars );
+      Answer(Chars+1) := ASCII.NUL;
+      Last_Char       := Chars;
+   end Prompt_User;
+
+   procedure Get_Options
+      ( Options : out Option_Type ) is
+   --|Description>
+   --|  This procedure generates the initial APFAT display on the
+   --|  user's screen and prompts the user to enter the filename
+   --|  of the input files.  It then opens the input files.
+   --||Description>
+
+      Multi_File_Name : AD.File_Name_Type;
+      Output_File     : AD.File_Name_Type;
+      Last_Char       : Natural := 0;
+
+   begin
+      if First_Time_Flag then
+         First_Time_Flag := False;
+         TI.Put_Line
+            ("APFAT> Ada Program Flow Analysis Tool");
+         TI.New_Line;
+         TI.Put_Line("ASSUMPTIONS:");
+         TI.Put_Line("   1. Compilation units are in separate files.");
+         TI.Put_Line("   2. Files are parsed in correct compilation order.");
+         TI.Put_Line("   3. An input file will contain the file names of the Ada ");
+         TI.Put_Line("      compilation units requiring analysis.");
+         TI.New_Line;
+         TI.Put_Line("LIMITATIONS:");
+         TI.Put_Line("   1. Operator functions are not supported.");
+         TI.Put_Line("   2. Generics are not support.");
+
+         Input_Loop:
+            loop
+               Prompt_User
+                  ("Enter the file name of the input files.",
+                  Multi_File_Name,
+                  Last_Char ); 
+               if Last_Char > 0 then
+                  exit Input_Loop;
+               else
+                  TI.Put_Line("<<<Error>>>");
+                  TI.Put_Line("Enter a valid input file, please (input file name required).");
+               end if;
+            end loop Input_loop; 
+
+            TI.Open(File => Multi_Files,
+                    Mode => TI.In_File,
+                    Name => Multi_File_Name );
+
+      end if;
+
+      TI.Get_Line( Multi_Files, Options.Input_File, Last_Char );
+
+      if Last_Char = 0 then
+         Options.File_List_Expired := True;
+      else
+         for I in Last_Char+1 .. AD.File_Name_Range_Type'last loop
+            Options.Input_File(I) := ASCII.NUL;
+         end loop;
+         Options.File_List_Expired := False;
+      end if;                  
+
+   exception
+      when TI.End_Error => 
+         Options.File_List_Expired := True;
+   end Get_Options; 
+
+-- PROCESS USER_COMMANDS --------------------------------------------------------
+
+   procedure Process_User_Commands is
+   --|Description>
+   --|  This procedure calls the Menu procedure to display the main
+   --|  "Objects" menu to the user, and then calls the appropriate
+   --|  procedures to implement the user's choice.
+   --||Description>
+
+      Command : String(1..20);
+      Chars   : Integer := 0;
+      Done    : Boolean := False;
+
+      procedure Menu
+         ( Prompt  : in  String;
+           Command : out String;
+           Length  : out Integer ) is
+      --|Description>
+      --|  This procedure is called by the Process_User_Commands
+      --|  procedure to display the main OBJECTS menu to the user.
+      --|  It puts a prompt at the bottom of the user's screen and
+      --|  then reads in the user's response.
+      --||Description> 
+
+      begin
+         TI.New_Page;
+         TI.Put(Prompt);
+         TI.Get_Line( Command, Length );
+      end Menu;
+
+
+      procedure Not_Implemented_Yet is
+      --|Description>
+      --|  This procedure notifies the user that the option
+      --|  chosen is not yet implemented.
+      --||Description>
+
+         Command : String(1..20);
+         Chars   : Integer := 0;
+   
+      begin
+         TI.New_Line;
+         TI.New_Line;
+         TI.Put_Line("Not implemented.");
+         TI.New_Line;
+         TI.Put("Hit return to continue...");
+         TI.Get_Line( Command, Chars );
+      end Not_Implemented_Yet;
+
+
+      procedure Apfat_Commands
+         ( Done : out Boolean ) is
+      --|Description>
+      --|  This procedure generates an operations menu for the object
+      --|  "Apfat", allowing the user the options to quit or to redirect
+      --|  output to a separate file.  It then implements the
+      --|  option chosen.
+      --||Description>
+
+         Command          : String(1..20);
+         Output_File_Name : AD.File_Name_Type;
+         Chars            : Integer := 0;
+
+      begin
+         Menu
+            ( "[OPERATIONS] R(edirect output, Q(uit >", Command, Chars );
+         if Chars > 0 then
+            if (Command(1..1) = "R") or (Command(1..1) = "r") then
+               Prompt_User
+                  ("APFAT> Enter redirected output file name: ",
+                  Output_File_Name,
+                  Chars );
+               if Chars > 0 then
+
+                  if Output_File_Opened then
+                     TI.Close( Output_File );
+                  end if;
+                
+                  begin
+                     TI.Create(File => Output_File,
+                               Mode => TI.Out_File,
+                               Name => Output_File_Name );
+                  exception
+                     when others =>
+                        TI.Open(File => Output_File,
+                                Mode => TI.Out_File,
+                                Name => Output_File_Name );
+                  end;
+
+                  Output_File_Opened := True;
+
+               end if;
+	    elsif (Command(1..1) = "Q") or (Command(1..1) = "q") then
+               Done := True;
+            end if;
+         end if;
+      exception
+         when others =>
+            Output_File_Opened := False;
+      end Apfat_Commands;
+
+
+      procedure Body_Commands is
+      --|Description>
+      --|  This procedure generates an operations menu for the object
+      --|  "Bodies", allowing the user the options of generating the
+      --|  following reports:  call tree, subprogram invocations, or
+      --|  subprogram references.  It then calls the appropriate procedures
+      --|  to implement the user's choice.
+      --||Description>
+
+         Command : String(1..20);
+         Chars   : Integer := 0;
+
+      begin
+         Menu
+            ( "[OPERATIONS] C(all tree, I(nvocations, R(eferences > ", Command, Chars );
+         if Chars > 0 then
+            if (Command(1..1) = "C") or (Command(1..1) = "c") then
+               if Output_File_Opened then
+                  TI.Set_Output( Output_File );
+               end if;
+               SU.Display_Indented_Call_Tree;
+               if Output_File_Opened then
+                  TI.Set_Output( TI.Standard_Output );
+               end if;
+            elsif (Command(1..1) = "I") or (Command(1..1) = "i") then
+               if Output_File_Opened then
+                  TI.Set_Output( Output_File );
+               end if;
+               SU.Display_All_Calls;
+               if Output_File_Opened then
+                  TI.Set_Output( TI.Standard_Output );
+               end if;
+            elsif (Command(1..1) = "R") or (Command(1..1) = "r") then
+               if Output_File_Opened then
+                  TI.Set_Output( Output_File );
+               end if;
+               SU.Display_All_Invocations;
+               if Output_File_Opened then
+                  TI.Set_Output( TI.Standard_Output );
+               end if;
+	    else
+               Not_Implemented_Yet;
+            end if;
+         end if;
+      end Body_Commands;
+
+
+      procedure Exception_Commands is
+      --|Description>
+      --|  This procedure generates an operations menu for the object
+      --|  "Exceptions", allowing the user the options of generating the
+      --|  following reports: exceptions and raise statements.
+      --|  It then calls the appropriate procedures
+      --|  to implement the user's choice.
+      --||Description>
+
+         Command : String(1..20);
+         Chars   : Integer := 0;
+
+      begin
+         Menu
+            ( "[OPERATIONS] E(xceptions, R(aise statements> ", Command, Chars );
+         if Chars > 0 then
+            if (Command(1..1) = "E") or (Command(1..1) = "e") then
+               if Output_File_Opened then
+                  TI.Set_Output( Output_File );
+               end if;
+               SU.Display_All_Exceptions;
+               if Output_File_Opened then
+                  TI.Set_Output( TI.Standard_Output );
+               end if;
+            elsif (Command(1..1) = "R") or (Command(1..1) = "r") then
+               if Output_File_Opened then
+                  TI.Set_Output( Output_File );
+               end if;
+               SU.Display_All_Raisers;
+               if Output_File_Opened then
+                  TI.Set_Output( TI.Standard_Output );
+               end if;
+	    else
+               Not_Implemented_Yet;
+            end if;
+         end if;
+      end Exception_Commands;
+
+
+      procedure Identifier_Commands is
+      --|Description>
+      --|  This procedure generates an operations menu for the object
+      --|  "Identifiers", and calls the appropriate procedures to allow
+      --|  the user to display global identifiers.
+      --||Description>
+
+         Command : String(1..20);
+         Chars   : Integer := 0;
+         Ident   : AD.Simple_Identifier_Type;
+
+      begin
+         Menu
+            ( "[OPERATIONS] A(ll, S(elect > ", Command, Chars );
+         if Chars > 0 then
+            if (Command(1..1) = "A") or (Command(1..1) = "a") then
+               if Output_File_Opened then
+                  TI.Set_Output( Output_File );
+               end if;
+               SU.Display_All_Identifiers;
+               if Output_File_Opened then
+                  TI.Set_Output( TI.Standard_Output );
+               end if;
+            elsif (Command(1..1) = "S") or (Command(1..1) = "s") then
+               Prompt_User
+                  ( "[OPERATIONS] Enter identifier string> ", Ident, Chars );
+               if Chars > 0 then
+                  for I in Chars+1 .. AD.Simple_Identifier_Type'Last loop
+                     Ident(I) := ' ';
+                  end loop;
+                  if Output_File_Opened then
+                     TI.Set_Output( Output_File );
+                  end if;
+                  SU.Display_Identifier( Ident );
+                  if Output_File_Opened then
+                     TI.Set_Output( TI.Standard_Output );
+                  end if;
+               end if;
+	    else
+               Not_Implemented_Yet;
+            end if;
+         end if; 
+      end Identifier_Commands;
+
+
+      procedure Spec_Commands is
+      --|Description>
+      --|  This procedure generates an operations menu for the object
+      --|  "Specifications", allowing the user the options of generating
+      --|  Booch diagrams or compilation unit reports.  It then calls the
+      --|  appropriate procedures to implement the user's choice.
+      --||Description>
+
+         Command : String(1..20);
+         Chars   : Integer := 0;
+
+      begin
+         Menu
+            ( "[OPERATIONS] B(ooch-a-grams, M(etrics> ", Command, Chars );
+         if Chars > 0 then
+            if (Command(1..1) = "B") or (Command(1..1) = "b") then
+               if Output_File_Opened then
+                  TI.Set_Output( Output_File );
+               end if;
+               SU.Display_Compilation_Units;
+               if Output_File_Opened then
+                  TI.Set_Output( TI.Standard_Output );
+               end if;
+	    elsif (Command(1..1) = "M") or (Command(1..1) = "m") then
+               if Output_File_Opened then
+                  TI.Set_Output( Output_File );
+               end if;
+               SU.Display_Metrics;
+               if Output_File_Opened then
+                  TI.Set_Output( TI.Standard_Output );
+               end if;
+            end if;
+         end if;
+      end Spec_Commands;
+
+
+   begin
+      loop
+         Menu 
+            ( "[OBJECTS] A(PFAT, B(odies, E(xeptions, I(dentifiers, S(pecs>  ",
+              Command, Chars );
+         if Chars > 0 then
+            if (Command(1..1) = "A") or (Command(1..1) ="a") then
+               Apfat_Commands( Done );
+               if Done then
+                  exit;
+               end if;
+            elsif (Command(1..1) = "B") or (Command(1..1) ="b") then
+               Body_Commands;
+            elsif (Command(1..1) = "E") or (Command(1..1) ="e") then
+               Exception_Commands;
+            elsif (Command(1..1) = "I") or (Command(1..1) ="i") then
+               Identifier_Commands;
+            elsif (Command(1..1) = "S") or (Command(1..1) ="s") then
+               Spec_Commands;
+            end if;
+         end if;
+      end loop; 
+      if Output_File_Opened then
+         TI.Close( Output_File );
+      end if;
+   exception
+      when others =>
+         null;
+   end Process_User_Commands;
+
+
+begin
+   null;
+end User_Interface;

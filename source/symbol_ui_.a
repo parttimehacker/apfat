@@ -1,0 +1,125 @@
+with Adaptation_Data;
+
+package Symbol_UI is
+--|Description>
+--|  Package containing routines which formats and displays
+--|  in report form the results from the parsing performed
+--|  on the inputted Ada source code.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package AD renames Adaptation_Data;
+                                                 
+   procedure Display_All_Calls;
+   --|Description>
+   --|  Procedure which calls the appropriate routines 
+   --|  to generate a report showing all subprogram
+   --|  invocations in the inputted Ada source code.
+   --||Description>
+
+   procedure Display_All_Exceptions;
+   --|Description>
+   --|  Procedure which calls the appropriate routines
+   --|  to generate a report showing all exceptions
+   --|  in the inputted Ada source code.
+   --||Description>
+
+   procedure Display_All_Identifiers;
+   --|Description>
+   --|  Procedure which calls the appropriate routines 
+   --|  generate a report summarizing identifier usage
+   --|  for the inputted Ada source code.
+   --||Description>
+
+   procedure Display_All_Invocations;
+   --|Description>
+   --|  Procedure which calls the appropriate routines 
+   --|  to generate a report summarizing all subprogram
+   --|  references in the inputted Ada source code.
+   --||Description>
+
+   procedure Display_Compilation_Units;
+   --|Description>
+   --|  Procedure which calls the Display_Package
+   --|  procedure to generate Booch diagrams
+   --|  for the inputted Ada source code.
+   --||Description>
+
+   procedure Display_Identifier
+      ( Identifier : in AD.Simple_Identifier_Type );
+   --|Description>
+   --|  Procedure which calls the appropriate routines
+   --|  to generate a report which shows how a user
+   --|  specified identifier is used.
+   --||Description>
+
+   procedure Display_Indented_Call_Tree;
+   --|Description>
+   --|  Procedure which calls the appropriate routines
+   --|  to generate an indented call tree for the 
+   --|  inputted Ada source code.
+   --||Description>
+
+   procedure Display_All_Raisers;
+   --|Description>
+   --|  Procedure which calls the appropriate routines
+   --|  to generate a report showing all exceptions
+   --|  raised in the inputted Ada source code.
+   --||Description>
+
+   procedure Display_Metrics;
+   --|Description>
+   --|  Procedure which calls the appropriate routines 
+   --|  to generate a metrics report about the source
+   --|  code analyzed.
+   --||Description>
+
+end Symbol_UI;

@@ -1,0 +1,200 @@
+package Apfat_Version_Description is
+--| Revision History
+--|   Part Number:    613-00002-016
+--|   Author:         David E. Wilson
+--|   Version:        1.0
+--|   Change Summary: Initial Release
+--|   Date:           March 17, 1989
+--|
+--| CSCI Architecture
+--|   The Ada Semantic Interpreter is a sophisticated identifier cross reference
+--|   tool, which also attempts to extrapolate meaning from identifier usage.  The
+--|   tool has two principal functional units: a recursive descent parser and a
+--|   special purpose symbol table.  
+--|
+--|   The static architecture is illustrated below:
+--|   
+--|   Apfat
+--|     Ada_Parser
+--|       Symbol_Manipulations   
+--|       User_Interface
+--|       Ada_Scanner
+--|         Lexical_Analyzer
+--|       Lexical_Analyzer
+--|         Ada_Scanner
+--|         Symbol_Manipulations
+--|     User_Interface
+--|        Symbol_UI
+--||
+--| Virtual Interfaces
+--|   Apfat uses the standard Text_IO virtual terminal interface.
+--||
+--| Tool Interfaces
+--|   User_Interface package: contains a user friendly system interface.
+--|      This package prompts the user for critical control parameters.
+--||
+--| Hardware Interfaces
+--|   Lexical_Analyzer package: performs all IO to/from the source disk
+--|      file.  
+--|   User_Interface package: performs most input functions.
+--|   Symbol_UI package: formats and display the results of the
+--|      parse.
+--||
+--| Functional Control and Data Flow
+--|   The Apfat program is a simple recursive descent parser with several
+--|   simplifications: code generation is not performed, constraint checking
+--|   is not performed, many non-reference functions are simply skipped (i.e.
+--|   expression evaluation, range evaluation, etc.), and it terminates on 
+--|   any unexpected tokens.
+--|
+--|   The program flow is sequential (with recursive invocations).  Tasking
+--|   is not used or required.
+--||
+--| System Environment
+--|   Apfat was developed on Apollo workstations, running under BSD4.2
+--|   UNIX operating system, with Verdix Ada as the compilation system.
+--|   (SRS 3.5.1)
+--||
+--| System Parameters
+--|   The program is designed to process syntatically correct ada source code
+--|   in the correct compilation order.  The following assumptions are made:
+--|      1.  Input is syntatically correct,
+--|      2.  The input files are in correct compilation order,
+--|      3.  Each compilation unit is in a separate file.
+--||
+--| System Capacities
+--|   TBD
+--||
+--| Installation Instructions
+--|   The text below can be used to compile and build the Apfat tool
+--|   under the Verdix Ada Development System
+--| 
+--|   a.mklib 
+--|   ada -e apfat_vdp_.a
+--|   ada -e adaptation_.a
+--|   ada -e lexical_.a
+--|   ada -e ada_scanner_.a
+--|   ada -e symbol_def_.a
+--|   ada -e ada_parser_.a
+--|   ada -e user_interface_.a
+--|   ada -e symbol_man_.a
+--|   ada -e report_.a
+--|   ada -e symbol_ui_.a
+--|   ada -e adaptation.a
+--|   ada -e lexical.a
+--|   ada -e ada_scanner.a
+--|   ada -e user_interface.a
+--|   ada -e symbol_man.a
+--|   ada -e report.a
+--|   ada -e symbol_ui.a
+--|   ada -e ada_parser.a
+--|   ada -e parse_cu.a
+--|   ada -e apfat.a
+--|   a.ld apfat -o apfat
+--|
+--|   The following test may be performed to verify that Apfat was
+--|   installed correctly:
+--|
+--|   Test Conditions
+--|   
+--|   APFAT was developed and tested on Apollo workstations, running
+--|   under a BSD4.2 UNIX operating system, with Verdix Ada as the
+--|   compilation system.  The source code being analyzed in this
+--|   test was APFAT's own source code.  For a listing of these files,
+--|   refer to the above section "Installation Instructions".  
+--|   
+--|   Assumptions
+--|   
+--|   Apfat assumes that compilation units are in separate files,
+--|   an input file will contain the file names of the Ada
+--|   compilation units requiring analysis, and that these
+--|   files are in correct compilation order.
+--|   
+--|   Limitations
+--|   
+--|   APFAT does not resolve overloaded operators and identifiers. 
+--|   Task types are parsed but the cross reference trees or the
+--|   task objects are not maintained.  These problems will be
+--|   resolved when the following enhancements to APFAT are 
+--|   implemented:  type and object declaration parsing, and formal 
+--|   and actual parameter parsing.
+--|   
+--|   Expected Output
+--|   
+--|   APFAT is an object based, menu driven program which produces
+--|   the following reports:  main indented call tree summary,
+--|   subprogram invocations, subprogram references, exceptions
+--|   usage summary, exceptions raised by summary, identifier usage
+--|   summary, user specified identifier usage summary, booch diagrams,
+--|   and program metrics.  These reports may be directed to the 
+--|   user's screen or redirected to an output file.  For the
+--|   purposes of this test, the output was redirected.
+--|   
+--|   Results
+--|   
+--|   Given the above assumptions and limitations, this test of APFAT
+--|   was successful.  The output generated by this test is attached.  
+--|   
+--||
+--| Inventory of CSCI Contents
+--|   The following files have been released to meet the requirements of CDRL 220:
+--|   Compilation Unit Identifier   File Specification
+--|   ...........................   ..................
+--|   Ada_Parser                    ada_parser_.a
+--|   Ada_Parser                    ada_parser.a
+--|   Ada_Scanner		    ada_scanner_.a
+--|   Ada_Scanner		    ada_scanner.a
+--|   Adaptation_Data               adaptation_.a
+--|   Adaptation_Data		    adaptation.a
+--|   Apfat		            apfat.a
+--|   Lexical_Analyzer              lexical_.a
+--|   Lexical_Analyzer              lexical.a
+--|   Parse_Compilation_Unit        parse_cu.a
+--|   Report_Generator		    report_.a
+--|   Report_Generator		    report.a
+--|   Symbol_Definitions            symbol_def_.a
+--|   Symbol_Manipulations	    symbol_man_.a
+--|   Symbol_Manipulations          symbol_man.a
+--|   Symbol_UI			    symbol_ui_.a
+--|   Symbol_UI			    symbol_ui.a
+--|   User_Interface		    user_interface_.a
+--|   User_Interface		    user_interface.a
+--||
+--| Adaptation Data
+--|   Adaptation_Data package: defines all adaptation data in ada syntax
+--|   (e.g., filenames are limited to 132 characters, the number of characters
+--|    will uniquely distinguish an identifier is limited to 48).
+--||
+--| Lessons Learned
+--|
+--|   1.  Verdix compiler does not recognize file names with greater than 24 characters. 
+--||
+--|
+--| Distribution and Copyright
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (Note:
+--|     software released to the Public Domain is not subject
+--|     to copyright protection).
+--|   Restrictions on use or distribution: NONE
+--|
+--| Disclaimer
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for nay direct, indirect, consequential
+--|   or inconsequential damages or lost profits.
+--||
+end Apfat_Version_Description;
+

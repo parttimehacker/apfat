@@ -1,0 +1,224 @@
+with Text_IO;
+
+package body Report_Generator is
+
+--|Description>
+--|  Package which contains paginated output routines to generate Apfat
+--|  reports.  These routines replace standard text_io. 
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package TI renames Text_IO;
+
+   package IO is new TI.Integer_IO(Integer);
+
+   Header_Min   : constant Integer := 1;
+   Header_Max   : constant Integer := 76;
+
+   Line_Counter : Integer := 0;
+   Page_Counter : Integer := 0;
+
+   Max_Line     : Integer := 58;
+
+   Header_Text  : String( Header_Min .. Header_Max );
+
+-- ==========================================================================================
+-- =================================== HIDDEN OPERATIONS ====================================
+-- ==========================================================================================
+
+-- DISPLAY HEADER ---------------------------------------------------------------------------
+
+   procedure Display_Header is
+   --|Description>
+   --|  Procedure which displays header text at the top of 
+   --|  a report.
+   --|Description>
+
+   begin
+      Page_Counter := Page_Counter + 1;
+      TI.New_Page;
+      TI.Put( Header_Text );
+      IO.Put( Page_Counter, 4 );
+      TI.New_Line;
+      TI.New_Line;
+      Line_Counter := 3;
+   end Display_Header;
+
+
+-- BUMP LINE COUNTER ------------------------------------------------------------------------
+
+   procedure Bump_Line_Counter is
+   --|Description>
+   --|  Procedure which increments a line counter by one
+   --|  or sets it to zero.
+   --|Description>
+
+   begin
+      Line_Counter := Line_Counter + 1;
+      if Line_Counter > Max_Line then
+         Line_Counter := 0;
+      end if;
+   end Bump_Line_Counter;
+
+-- ==========================================================================================
+-- =================================== VISIBLE OPERATIONS ===================================
+-- ==========================================================================================
+
+
+-- DEFINE HEADER ----------------------------------------------------------------------------
+
+   procedure Define_Header
+      ( Header : in String ) is
+   --|Description>
+   --|  Procedure which stores a header string into an
+   --|  array, which is used by the Display_Header procedure. 
+   --|Description>
+
+      Stop : Integer := 0;
+
+   begin
+      Stop := Header'Last;
+      if Stop > Header_Max then
+         Stop := Header_Max;
+      end if;
+      for I in 1 .. Stop loop
+         Header_Text(I) := Header(I);
+      end loop;
+      for I in Stop+1 .. Header_Max loop
+         Header_Text(I) := ' ';
+      end loop;
+      Line_Counter := 0;
+   end Define_Header;
+
+
+-- PUT --------------------------------------------------------------------------------------
+
+   procedure Put
+      ( Text   : in String ) is
+   --|Description>
+   --|  Procedure which generates a report header and text.
+   --|  Does not generate a new line.
+   --|Description>
+
+   begin
+      if Line_Counter = 0 then
+         Display_Header;
+      end if;
+      TI.Put( Text );
+   end Put;
+
+
+-- PUT LINE ---------------------------------------------------------------------------------
+ 
+   procedure Put_Line
+      ( Text   : in String ) is
+   --|Description>
+   --|  Procedure which generates a report header and text,
+   --|  followed by a new line.
+   --|Description>
+
+   begin
+      if Line_Counter = 0 then
+         Display_Header;
+      end if;
+      TI.Put_Line( Text );
+      Bump_Line_Counter;
+   end Put_Line;
+
+
+-- NEW LINE ---------------------------------------------------------------------------------
+
+   procedure New_Line is
+   --|Description>
+   --|  Procedure which generates a report header and a new
+   --|  line.
+   --|Description>
+
+   begin
+      if Line_Counter = 0 then
+         Display_Header;
+      end if;
+      TI.New_Line;
+      Bump_Line_Counter;
+   end New_Line;
+
+
+-- NEW PAGE ---------------------------------------------------------------------------------
+
+   procedure New_Page is
+   --|Description>
+   --|  Procedure which generates a new page with a report
+   --|  header at the top.
+   --|Description>
+
+   begin
+      Display_Header;
+   end New_Page;
+
+
+-- INTEGER PUT ------------------------------------------------------------------------------
+
+   procedure Integer_Put
+      ( Data   : in Integer;
+        Length : in Integer ) is
+   --|Description>
+   --|  Procedure which generates a report header and
+   --|  integer text.
+   --|Description>
+
+   begin
+      if Line_Counter = 0 then
+         Display_Header;
+      end if;
+      IO.Put( Data, Length );
+   end Integer_Put;
+
+end Report_Generator;

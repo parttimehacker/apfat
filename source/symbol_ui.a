@@ -1,0 +1,986 @@
+with Report_Generator;
+with Symbol_Definitions;
+with Symbol_Manipulations;
+with Text_IO;
+
+use Symbol_Definitions;
+use Symbol_Manipulations;
+
+package body Symbol_UI is
+--|Description>
+--|  Package containing routines which formats and displays
+--|  in report form the results from the parsing performed
+--|  on the inputted Ada source code.
+--||Description>
+
+--|Requirements_Satisfied>
+--|  Not applicable.
+--||Requirements_Satisfied>
+
+--|Revision_History>
+--|Part_Number> 613-00002-016
+--|Author>      David Wilson
+--|		Kathryn Lockyear
+--||Author>
+--|Version>	1.0     
+--|Change_Summary_Initial_Release>
+--|Date>        March 17, 1989
+--||Revision_History>
+
+--|Exceptions_Raised>
+--|  None.
+--||Exceptions_Raised>
+
+--|Implementation_Dependencies_NONE>
+
+--|Implementation_Assumptions_NONE>
+
+--|Lessons_Learned>
+--|
+--||Lessons_Learned>
+
+--|Contact>
+--|		David Wilson
+--|		Boeing Aerospace
+--|		P.O. Box 3999
+--|		Seattle, WA 98124-2499
+--||Contact>
+
+--|Distribution_and_Copyright>
+--|   This prologue must be included in all copies of this software.
+--|   This software is released to the Ada community.
+--|   This software is released to the Public Domain (note:
+--|   software released to the Public Domain is not subject to 
+--|   copyright protection).
+--| Restrictions on use or distribution: NONE
+--|
+--|Disclaimer>
+--|   This software and its documentation are provided "AS IS" and
+--|   without any expressed or implied warranties whatsoever.
+--|
+--|   No warranties as to performance, merchantability, or fitness 
+--|   for a particular purpose exist.
+--|
+--|   Because of the diversity of conditions and hardware under
+--|   which this software may be used, no warranty of fitness for
+--|   a particular purpose is offered.  The user is advised to test
+--|   the software thoroughly before relying on it.  The user
+--|   must assume the entire risk and liability of using this 
+--|   software.
+--|
+--|   In no event shall any person or organization of people be 
+--|   held responsible for any direct, indirect, consequential 
+--|   or inconsequential damages or lost of profits.
+--||Disclaimer>
+
+   package RG renames Report_Generator;
+   package SD renames Symbol_Definitions;
+   package SM renames Symbol_Manipulations;
+
+   Default_Margin : constant Integer := 2;
+
+     
+   Booch_Horizonal_Empty  : constant String
+      := "+                                                +";
+
+   Booch_Horizonal_Filled : constant String
+      := "+------------------------------------------------+";
+
+   Booch_Margin : constant String := "     ";
+ 
+
+   Invalid_Identifier : constant AD.Simple_Identifier_Type 
+      := "UNKNOWN OR UNDEFINED IDENTIFIER                 ";
+
+   type Format_Output_Options_Type is
+
+      ( Name_Only,       Simple,        Complex );
+
+   type Line_Output_Options_Type is
+
+      ( No_Line_Numbers, Line_Numbers );
+
+   type Scope_Output_Options_Type is
+
+      ( No_Scope,        Use_Scope );
+
+   Stack : SD.Symbol_Use_Access_Type := null;
+
+   type Usage_String_Type is
+      array ( SD.Accept_Entry .. SD.With_Entry ) of String(1..20);
+
+   Usage_String : Usage_String_Type :=
+                                          
+      ( "Accept Statement    ","Renames             ","Function Body       ",
+        "Function Spec       ","Entry Spec          ","Exception Raised    ", 
+        "Package Body        ","Package Spec        ","Procedure Body      ",
+        "Procedure Spec      ","Task Body           ","Task Spec           ",
+        "Use Clause          ","With Clause         " );
+
+
+-- ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+--                            HIDDEN OPERATIONS
+-- ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+
+-- DISPLAY SYMBOL -----------------------------------------------------
+
+   procedure Indent_Margin 
+      ( Margin : in Integer := Default_Margin ) is
+   --|Description>
+   --|  Procedure which is called by other routines to
+   --|  indent the margin of output sent to the user's screen.
+   --||Description>
+
+   begin -- Indent_Margin
+      for I in 1 .. Margin loop
+         RG.Put(" ");
+      end loop;
+   end Indent_Margin;
+
+
+-- DISPLAY SYMBOL -----------------------------------------------------
+
+   procedure Display_Symbol
+      ( Symbol   : in SD.Symbol_Use_Access_Type ) is
+   --|Description>
+   --|  Procedure to display a symbol to the user's screen.
+   --||Description>
+
+
+      procedure Print_Chains
+         ( Chain : in Symbol_Chain_Access_Type ) is
+   
+           Link  :    Symbol_Chain_Access_Type := Chain;
+
+      begin
+         if Link = null then
+            RG.Put_Line("   NONE");
+         else
+            while Link /= null loop
+               if Link.Chain /= null then
+                  RG.Put_Line( "   " & Link.Chain.Identifier.Name );
+               end if;
+               Link := Link.Next;
+            end loop;
+         end if;
+      end Print_Chains;
+
+
+
+   begin -- Display_Symbol
+      if Symbol /= null then
+         RG.New_Line;
+         RG.New_Line;
+         RG.Put_Line( "IDENTIFIER:                 " & Symbol.Identifier.Name );
+         RG.Put_Line( "COMPILATION UNIT FILE NAME: " & Symbol.Unit_Reference.Name );
+         if Symbol.Declared_In = null then
+            RG.Put_Line( "LIBRARY OR SECONDARY UNIT:");
+         else
+            RG.Put_Line( "PARENT IDENTIFIER:          " & Symbol.Declared_In.Identifier.Name );
+         end if;
+         RG.Put_Line( "SYMBOL USAGE:               " & Usage_String( Symbol.Usage ));
+         case Symbol.Usage is
+            when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+               RG.Put_Line("LOCAL DECLARATIONS:");
+               Print_Chains( Symbol.SB_Declares );
+               RG.Put_Line("INVOKED BY:");
+               Print_Chains( Symbol.SB_Invoked_By );
+               RG.Put_Line("CALLS:");
+               Print_Chains( Symbol.SB_Calls );
+               RG.Put_Line("EXCEPTIONS RAISED:");
+               Print_Chains( Symbol.SB_Raises );
+            when Alias_Entry =>
+               if Symbol.References /= null then
+                  RG.Put_Line("ALIAS FOR:");
+                  RG.Put_Line("   " & Symbol.References.Identifier.Name );
+               end if;
+            when Exception_Entry =>
+               if Symbol.Raised_In /= null then
+                  RG.Put_Line("RAISED IN:");
+                  RG.Put_Line("   " & Symbol.Raised_In.Identifier.Name );
+               end if;
+            when Function_Declaration_Entry | Entry_Entry | Procedure_Declaration_Entry =>
+               RG.Put_Line("LOCAL DECLARATIONS:");
+               Print_Chains( Symbol.SD_Declares );
+               RG.Put_Line("INVOKED BY:");
+               Print_Chains( Symbol.SD_Invoked_By );
+            when Package_Body_Entry | Task_Body_Entry =>
+               RG.Put_Line("LOCAL DECLARATIONS:");
+               Print_Chains( Symbol.PB_Declares );
+               RG.Put_Line("CALLS:");
+               Print_Chains( Symbol.PB_Calls );
+               RG.Put_Line("EXCEPTIONS RAISED:");
+               Print_Chains( Symbol.PB_Raises );
+            when Package_Declaration_Entry | Task_Declaration_Entry =>
+               RG.Put_Line("GLOBAL DECLARATIONS:");
+               Print_Chains( Symbol.PD_Declares );
+            when Use_Entry =>
+               null;
+            when With_Entry =>
+               null;
+         end case;
+      end if;
+   exception
+      when others =>
+         null;
+   end Display_Symbol;
+
+-- ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+--                            VISIBLE OPERATIONS
+-- ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+
+-- DISPLAY ALL CALLS --------------------------------------------------
+
+   procedure Display_All_Calls is
+   --|Description>
+   --|  Procedure which calls the appropriate routines 
+   --|  to generate a report showing all subprogram
+   --|  invocations in the inputted Ada source code.
+   --||Description>
+
+      procedure Display_Identifier_Tree
+         ( Identifier : SD.Symbol_Identifier_Access_Type ) is
+      --|Description>
+      --|  Builds the subprogram invocations report by calling
+      --|  the Display_Chain_Element procedure.
+      --||Description>
+
+         Link : SD.Symbol_Chain_Access_Type;
+
+         procedure Display_Chain_Element
+            ( Symbol : Symbol_Use_Access_Type ) is
+         --|Description>
+         --|  Builds the basic linked list from which the
+         --|  subprogram invocations report is built.
+         --||Description>
+
+            Referenced : Symbol_Use_Access_Type;
+            Call_List  : Symbol_Chain_Access_Type;
+            Line_List  : Symbol_Line_Access_Type;
+
+         begin
+            if Symbol = null then
+               RG.Put_Line(Invalid_Identifier);
+            else
+               case Symbol.Usage is
+                  when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                     Call_List := Symbol.SB_Calls;
+                  when Package_Body_Entry | Task_Body_Entry =>
+                     Call_List := Symbol.PB_Calls;
+                  when others =>
+                     Call_List := null;
+               end case;
+   
+               if Call_List /= null then
+                  RG.New_Line;
+                  RG.New_Line;
+                  RG.Put_Line( Usage_String(Symbol.Usage) & Symbol.Identifier.Name & "[" & 
+                     Symbol.Unit_Reference.Name & "]" );
+                  RG.New_Line;
+                  while Call_List /= null loop
+                     Indent_Margin( Default_Margin );
+                     RG.Put_Line( Call_List.Chain.Identifier.Name );
+                     Indent_Margin( Default_Margin + 2 );
+                     Line_List := Call_List.Line;
+                     if Line_List /= null then
+                        while Line_List /= null loop
+                           RG.Integer_Put( Line_List.Number,5 );
+                           Line_List := Line_List.Next;
+                        end loop;
+                        RG.New_Line;
+                     end if;
+                     Call_List := Call_List.Next;
+                  end loop;
+               end if;
+            end if;
+         exception
+            when others =>
+               Text_IO.New_Line;
+               Text_IO.Put_Line("<Warning> Invalid Pointer in Display_Chain_Element <Warning>");
+         end Display_Chain_Element;
+
+
+      begin -- Display_Identifier_Tree
+         if Identifier /= null then
+            Display_Identifier_Tree( Identifier.Left );
+            Link := Identifier.Chain;
+            while Link /= null loop
+               Display_Chain_Element( Link.Chain );
+               Link := Link.Next;
+            end loop;
+            Display_Identifier_Tree( Identifier.Right );
+         end if;
+      end Display_Identifier_Tree;
+      
+   begin -- Display_All_Calls
+      RG.Define_Header("[APFAT]  PROGRAM LOGIC FLOW>   INVOCATIONS");
+      Display_Identifier_Tree( SD.Identifier_Tree );
+   end Display_All_Calls;
+
+
+-- DISPLAY ALL RAISERS --------------------------------------------------
+
+   procedure Display_All_Raisers is
+   --|Description>
+   --|  Procedure which calls the appropriate routines
+   --|  to generate a report showing all exceptions
+   --|  raised in the inputted Ada source code.
+   --||Description>
+
+      procedure Display_Identifier_Tree
+         ( Identifier : SD.Symbol_Identifier_Access_Type ) is
+      --|Description>
+      --|  Builds the exceptions raised output by calling the
+      --|  Display_Chain_Element procedure.
+      --||Description>
+
+         Link : SD.Symbol_Chain_Access_Type;
+
+         procedure Display_Chain_Element
+            ( Symbol : Symbol_Use_Access_Type ) is
+         --|Description>
+         --|  Builds the basic linked list chain from which 
+         --|  the exceptions list is built.
+         --||Description>
+
+            Referenced : Symbol_Use_Access_Type;
+            Call_List  : Symbol_Chain_Access_Type;
+            Line_List  : Symbol_Line_Access_Type;
+
+         begin
+            if Symbol = null then
+               RG.Put_Line(Invalid_Identifier);
+            else
+               case Symbol.Usage is
+                  when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                     Call_List := Symbol.SB_Raises;
+                  when Package_Body_Entry | Task_Body_Entry =>
+                     Call_List := Symbol.PB_Raises;
+                  when others =>
+                     Call_List := null;
+               end case;
+   
+               if Call_List /= null then
+                  RG.New_Line;
+                  RG.New_Line;
+                  RG.Put_Line( Usage_String(Symbol.Usage) & Symbol.Identifier.Name & "[" & 
+                     Symbol.Unit_Reference.Name & "]" );
+                  RG.New_Line;
+                  while Call_List /= null loop
+                     Indent_Margin( Default_Margin );
+                     RG.Put_Line( Call_List.Chain.Identifier.Name );
+                     Indent_Margin( Default_Margin + 2 );
+                     Line_List := Call_List.Line;
+                     if Line_List /= null then
+                        while Line_List /= null loop
+                           RG.Integer_Put( Line_List.Number,5 );
+                           Line_List := Line_List.Next;
+                        end loop;
+                        RG.New_Line;
+                     end if;
+                     Call_List := Call_List.Next;
+                  end loop;
+               end if;
+            end if;
+         exception
+            when others =>
+               Text_IO.New_Line;
+               Text_IO.Put_Line("<Warning> Invalid Pointer in Display_Chain_Element <Warning>");
+         end Display_Chain_Element;
+
+
+      begin -- Display_Identifier_Tree
+         if Identifier /= null then
+            Display_Identifier_Tree( Identifier.Left );
+            Link := Identifier.Chain;
+            while Link /= null loop
+               Display_Chain_Element( Link.Chain );
+               Link := Link.Next;
+            end loop;
+            Display_Identifier_Tree( Identifier.Right );
+         end if;
+      end Display_Identifier_Tree;
+      
+   begin -- Display_All_Raisers
+      RG.Define_Header("[APFAT]  PROGRAM LOGIC FLOW>  EXCEPTIONS RAISED BY");
+      Display_Identifier_Tree( SD.Identifier_Tree );
+   end Display_All_Raisers;
+
+
+
+-- DISPLAY ALL IDENTIFIERS --------------------------------------------
+
+   procedure Display_All_Identifiers is
+   --|Description>
+   --|  Procedure which calls the appropriate routines 
+   --|  generate a report summarizing identifier usage
+   --|  for the inputted Ada source code.
+   --||Description>
+
+      procedure Display_Identifier_Tree
+         ( Identifier : SD.Symbol_Identifier_Access_Type ) is
+      --|Description>
+      --|  Builds the identifier usage output by calling the
+      --|  Display_Chain_Element procedure.
+      --||Description>
+
+         Link : SD.Symbol_Chain_Access_Type;
+
+         procedure Display_Chain_Element
+            ( Symbol : Symbol_Use_Access_Type ) is
+         --|Description>
+         --|  Builds the basic linked list chain from which
+         --|  the identifier usage summary report is built.
+         --||Description>
+
+            Referenced : Symbol_Use_Access_Type;
+
+         begin
+            if Symbol = null then
+               RG.Put_Line(Invalid_Identifier);
+            else
+               Indent_Margin( Default_Margin );
+               Referenced := Symbol.Declared_In;
+               if Referenced = null then
+                  Referenced := Symbol.Unit_Reference.Main;
+               end if;
+               RG.Put( Referenced.Identifier.Name );
+               RG.Put(Usage_String(Symbol.Usage));
+               RG.Put_Line( Symbol.Unit_Reference.Name );
+            end if;
+         exception
+            when others =>
+               Text_IO.New_Line;
+               Text_IO.Put_Line("<Warning> Invalid Pointer in Display_Chain_Element <Warning>");
+         end Display_Chain_Element;
+
+
+      begin -- Display_Identifier_Tree
+         if Identifier /= null then
+            Display_Identifier_Tree( Identifier.Left );
+            RG.Put_Line(Identifier.Name);
+            Link := Identifier.Chain;
+            while Link /= null loop
+               Display_Chain_Element( Link.Chain );
+               Link := Link.Next;
+            end loop;
+            RG.New_Line;
+            RG.New_Line;
+            Display_Identifier_Tree( Identifier.Right );
+         end if;
+      end Display_Identifier_Tree;
+      
+   begin -- Display_All_Identifiers
+      RG.Define_Header("[APFAT]  PROGRAM LOGIC FLOW>   IDENTIFIER USAGE SUMMARY");
+      Display_Identifier_Tree( SD.Identifier_Tree );
+   end Display_All_Identifiers;
+
+
+-- DISPLAY ALL EXCEPTIONS --------------------------------------------
+
+   procedure Display_All_Exceptions is
+   --|Description>
+   --|  Procedure which calls the appropriate routines
+   --|  to generate a report showing all exceptions
+   --|  in the inputted Ada source code.
+   --||Description>
+
+
+      procedure Display_Identifier_Tree
+         ( Identifier : SD.Symbol_Identifier_Access_Type ) is
+      --|Description>
+      --|  Builds the exceptions output by calling the
+      --|  Display_Chain_Element procedure.
+      --||Description>
+
+         Link  : SD.Symbol_Chain_Access_Type;
+         First : Boolean := True;
+
+         procedure Display_Chain_Element
+            ( Symbol : Symbol_Use_Access_Type ) is
+         --|Description>
+         --|  Builds the basic linked list chain from which
+         --|  the exceptions report is built.
+         --||Description>
+
+            Referenced : Symbol_Use_Access_Type;
+            Call_List  : Symbol_Chain_Access_Type;
+            Line_List  : Symbol_Line_Access_Type;
+
+         begin
+            if Symbol = null then
+               RG.Put_Line(Invalid_Identifier);
+            else
+               if Symbol.Usage = SD.Exception_Entry then
+                  if First then
+                     RG.New_Line;
+                     RG.New_Line;
+                     RG.Put_Line( Symbol.Identifier.Name ); 
+                     First := False;
+                  end if;
+                  if Symbol.Raised_In /= null then
+                     Indent_Margin( Default_Margin);
+                     RG.Put_Line( Usage_String(Symbol.Raised_In.Usage) & Symbol.Raised_In.Identifier.Name 
+                        & "[" & Symbol.Raised_In.Unit_Reference.Name & "]" );
+                  end if;
+               end if;
+            end if;
+         exception
+            when others =>
+               Text_IO.New_Line;
+               Text_IO.Put_Line("<Warning> Invalid Pointer in Display_Chain_Element <Warning>");
+         end Display_Chain_Element;
+
+
+      begin -- Display_Identifier_Tree
+         if Identifier /= null then
+            Display_Identifier_Tree( Identifier.Left );
+            First := True;
+            Link := Identifier.Chain;
+            while Link /= null loop
+               Display_Chain_Element( Link.Chain );
+               Link := Link.Next;
+            end loop;
+            Display_Identifier_Tree( Identifier.Right );
+         end if;
+      end Display_Identifier_Tree;
+
+   begin -- Display_All_Exceptions
+      RG.Define_Header("[APFAT]  PROGRAM LOGIC FLOW>   EXCEPTION USAGE SUMMARY");
+      Display_Identifier_Tree( SD.Identifier_Tree );
+   end Display_All_Exceptions;
+
+
+-- DISPLAY ALL INVOCATIONS --------------------------------------------
+
+   procedure Display_All_Invocations is
+   --|Description>
+   --|  Procedure which calls the appropriate routines 
+   --|  to generate a report summarizing all subprogram
+   --|  references in the inputted Ada source code.
+   --||Description>
+
+
+      procedure Display_Identifier_Tree 
+         ( Identifier : SD.Symbol_Identifier_Access_Type ) is
+      --|Description>
+      --|  Builds the subprogram "referenced by" report by
+      --|  calling the Display_Chain_Element procedure.
+      --||Description>
+
+         Link : SD.Symbol_Chain_Access_Type;
+
+         procedure Display_Chain_Element
+            ( Symbol : Symbol_Use_Access_Type ) is
+         --|Description>
+         --|  Builds the basic linked list chain from which
+         --|  the "referenced by" report is built.
+         --||Description>
+
+            Referenced : Symbol_Use_Access_Type;
+            Call_List  : Symbol_Chain_Access_Type;
+            Line_List  : Symbol_Line_Access_Type;
+
+         begin
+
+            if Symbol = null then
+               RG.Put_Line(Invalid_Identifier);
+            else
+
+               case Symbol.Usage is
+                  when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                     Call_List := Symbol.SB_Invoked_By;
+                  when Entry_Entry | Function_Declaration_Entry | Procedure_Declaration_Entry =>
+                     Call_List := Symbol.SD_Invoked_By;
+                  when others =>
+                     Call_List := null;
+               end case;
+   
+               if Call_List /= null then
+                  RG.New_Line;
+                  RG.New_Line;
+                  RG.Put_Line( Usage_String(Symbol.Usage) & Symbol.Identifier.Name & "[" & 
+                     Symbol.Unit_Reference.Name & "]" );
+                  RG.New_Line;
+                  while Call_List /= null loop
+                     Indent_Margin( Default_Margin + 4 );
+                     RG.Put_Line( Usage_String(Call_List.Chain.Usage) & Call_List.Chain.Identifier.Name 
+                        & "[" & Call_List.Chain.Unit_Reference.Name & "]" );
+                     Call_List := Call_List.Next;
+                  end loop;
+               end if;
+            end if;
+         exception
+            when others =>
+               Text_IO.New_Line;
+               Text_IO.Put_Line("<Warning> Invalid Pointer in Display_Chain_Element <Warning>");
+         end Display_Chain_Element;
+
+
+      begin -- Display_Identifier_Tree
+         if Identifier /= null then
+            Display_Identifier_Tree( Identifier.Left );
+            Link := Identifier.Chain;
+            while Link /= null loop
+               Display_Chain_Element( Link.Chain );
+               Link := Link.Next;
+            end loop;
+            Display_Identifier_Tree( Identifier.Right );
+         end if;
+      end Display_Identifier_Tree;
+
+   begin -- Display_All_Invocations
+      RG.Define_Header("[APFAT]  PROGRAM LOGIC FLOW>   REFERENCED BY SUMMARY");
+      Display_Identifier_Tree( SD.Identifier_Tree );
+   end Display_All_Invocations;
+
+
+-- DISPLAY COMPILATION UNITS-------------------------------------------
+
+   procedure Display_Compilation_Units is
+   --|Description>
+   --|  Procedure which calls the Display_Package
+   --|  procedure to generate Booch diagrams
+   --|  for the inputted Ada source code.
+   --||Description>
+
+      Compilation : SD.Compilation_Unit_Access_Type;
+
+      procedure Display_Package is
+      --|Description>
+      --|  Procedure which generates Booch diagrams.
+      --||Description>
+
+         DCL : Symbol_Chain_Access_Type;
+
+      begin
+         RG.New_Page;
+         RG.Put(Booch_Margin);
+         RG.Put_Line(Compilation.Main.Identifier.Name);
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Filled );
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Empty );
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Empty & "<==== ");
+         DCL := Compilation.Main.Identifier.Chain;
+         while DCL /= null loop
+            if DCL.Chain.Usage = With_Entry then
+               RG.Put_Line( Booch_Margin&Booch_Horizonal_Empty&"      "&
+                 DCL.Chain.Unit_Reference.Main.Identifier.Name);
+            end if;
+            DCL := DCL.Next;
+         end loop;
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Empty );
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Empty );
+         DCL := Compilation.Main.PD_Declares;
+         while DCL /= null loop
+            case DCL.Chain.Usage is
+               when Procedure_Declaration_Entry | Function_Declaration_Entry =>
+                  RG.Put_Line("[" & DCL.Chain.Identifier.Name & "]    +");
+               when others =>
+                  null;
+            end case;
+            DCL := DCL.Next;
+         end loop;
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Empty );
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Empty );
+         RG.Put( Booch_Margin & Booch_Horizonal_Empty & "====> ");
+         if Compilation.Main.PD_Body = null then
+            DCL := Compilation.Withs;
+         else
+            DCL := Compilation.Main.PD_Body.Unit_Reference.Withs;
+         end if;
+         if DCL = null then
+            RG.Put_Line("NO WITHS DECLARED");
+         else
+            RG.Put_Line(DCL.Chain.Identifier.Name);
+            DCL := DCL.Next;
+            while DCL /= null loop
+               RG.Put_Line( Booch_Margin & Booch_Horizonal_Empty & "      " & 
+                 DCL.Chain.Identifier.Name ); 
+               DCL := DCL.Next;
+            end loop;
+         end if;
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Empty );
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Empty );
+         RG.Put_Line(Booch_Margin & Booch_Horizonal_Filled );
+      end Display_Package;
+
+   begin
+      RG.Define_Header("[APFAT]  PROGRAM LOGIC FLOW>   OBJECT ORIENTED DESIGN GRAPHICS");
+      Compilation := System_Compilation_Units;
+      while Compilation /= null loop
+         case Compilation.Main.Usage is
+            when SD.Package_Declaration_Entry =>
+               Display_Package;
+            when others =>
+               null;
+         end case;
+         Compilation := Compilation.Next;
+      end loop;
+   end Display_Compilation_Units;
+
+
+-- DISPLAY IDENTIFIER -------------------------------------------------
+
+   procedure Display_Identifier 
+      ( Identifier : in AD.Simple_Identifier_Type ) is
+   --|Description>
+   --|  Procedure which calls the appropriate routines
+   --|  to generate a report which shows how a user
+   --|  specified identifier is used.
+   --||Description>
+
+      Ident_Chain : SD.Symbol_Chain_Access_Type := null;
+
+      procedure Find_Identifier
+         ( Ident_Symbol : in Symbol_Identifier_Access_Type ) is
+      --|Description>
+      --|  Procedure which searches the inputted Ada source
+      --|  code for a user specified identifier.
+      --||Description>
+
+      begin
+         if Ident_Symbol /= null then
+            if Ident_Symbol.Name = Identifier then
+               Ident_Chain := Ident_Symbol.Chain;
+            elsif Ident_Symbol.Name > Identifier then  
+               Find_Identifier( Ident_Symbol.Left );
+            else
+               Find_Identifier( Ident_Symbol.Right );
+            end if;
+         end if;
+      end Find_Identifier;
+
+
+   begin -- Display_Identifier
+      RG.Define_Header("[APFAT]  USER SPECIFIED IDENTIFIER USAGE SUMMARY");
+      Find_Identifier( SD.Identifier_Tree );
+      if Ident_Chain = null then
+         RG.New_Line;
+         RG.Put_Line("<WARNING> IDENTIFIER NOT FOUND IN SYMBOL TABLE <WARNING>");
+         RG.New_Line;
+      else
+         while Ident_Chain /= null loop
+            Display_Symbol( Ident_Chain.Chain );
+            Ident_Chain := Ident_Chain.Next;
+         end loop;
+      end if;
+   end Display_Identifier;
+
+
+-- DISPLAY INDENTED CALL TREE -----------------------------------------
+
+   procedure Display_Indented_Call_Tree is
+   --|Description>
+   --|  Procedure which calls the appropriate routines
+   --|  to generate an indented call tree for the 
+   --|  inputted Ada source code.
+   --||Description>
+
+      Tasking : SD.Symbol_Chain_Access_Type := null;
+
+      procedure Clear_Traversed_Bits
+         ( Node : SD.Symbol_Identifier_Access_Type ) is
+      --|Description>
+      --|  Clears out and reinitializes the symbol
+      --|  chain linked list.
+      --||Description>
+         
+         Chain : SD.Symbol_Chain_Access_Type;
+
+      begin
+         if Node /= null then
+            Clear_Traversed_Bits( Node.Left );
+            Chain := Node.Chain;
+            while Chain /= null loop
+               if Chain.Chain /= null then
+                  case Chain.Chain.Usage is
+                     when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                        Chain.Chain.SB_Traversed := False;
+                     when Package_Body_Entry | Task_Body_Entry =>
+                        Chain.Chain.PB_Traversed := False;
+                     when Entry_Entry | Function_Declaration_Entry | Procedure_Declaration_Entry =>
+                        Chain.Chain.SD_Traversed := False;
+                     when Package_Declaration_Entry | Task_Declaration_Entry =>
+                        Chain.Chain.PD_Traversed := False;
+                     when others =>
+                        null;
+                  end case;
+               end if;
+               Chain := Chain.Next;
+            end loop;
+            Clear_Traversed_Bits( Node.Right );
+         end if;
+      end Clear_Traversed_Bits;
+
+
+      procedure Display_Tree
+         ( Symbol : Symbol_Use_Access_Type;
+           Margin : Integer ) is
+      --|Description>
+      --|  Procedure which builds the call tree report.
+      --||Description>
+    
+         Calls     : Symbol_Chain_Access_Type;
+         Traversed : Boolean;
+
+      begin
+
+         if Symbol /= null then
+
+            for I in 1..Margin-1 loop
+               RG.Put(".   ");
+            end loop;
+
+            case Symbol.Usage is
+
+               when Accept_Entry | Function_Body_Entry | Procedure_Body_Entry =>
+                  if Symbol.SB_Traversed then
+                     Calls := null;
+                     RG.Put( ".  *" & Symbol.Identifier.Name );
+                     if Symbol.Usage = SD.Accept_Entry then
+                        RG.Put_Line("task rendezvous");
+                     else
+                        RG.New_Line;
+                     end if;
+                  else
+                     Symbol.SB_Traversed := True;
+                     Calls               := Symbol.SB_Calls;
+                     RG.Put( ".   " & Symbol.Identifier.Name );
+                     if Symbol.Usage = SD.Accept_Entry then
+                        RG.Put_Line("task rendezvous");
+                     else
+                        RG.New_Line;
+                     end if;
+                  end if;
+ 
+               when Package_Body_Entry | Task_Body_Entry =>
+                  if Symbol.PB_Traversed then
+                     Calls := null;
+                     RG.Put_Line( ".  *" & Symbol.Identifier.Name );
+                  else
+                     Symbol.PB_Traversed := True;
+                     Calls               := Symbol.PB_Calls;
+                     RG.Put_Line( ".   " & Symbol.Identifier.Name );
+                  end if;
+  
+               when Entry_Entry | Function_Declaration_Entry | Procedure_Declaration_Entry =>
+                  if Symbol.SD_Traversed then
+                     Calls := null;
+                     RG.Put( ".  *" & Symbol.Identifier.Name );
+                     if Symbol.Usage = SD.Entry_Entry then
+                        RG.Put_Line("task rendezvous");
+                     else
+                        RG.New_Line;
+                     end if;
+                  else
+                     Symbol.SD_Traversed := True;
+                     if Symbol.SD_Body = null then
+                        Calls := null;
+                     else
+                        Calls := Symbol.SD_Body.SB_Calls;
+                     end if;
+                     RG.Put( ".   " & Symbol.Identifier.Name );
+                     if Symbol.Usage = SD.Entry_Entry then
+                        RG.Put_Line("task rendezvous");
+                     else
+                        RG.New_Line;
+                     end if;
+                  end if;
+
+               when Package_Declaration_Entry | Task_Declaration_Entry =>
+                  if Symbol.PD_Traversed then
+                     Calls := null;
+                     RG.Put_Line( ".  *" & Symbol.Identifier.Name );
+                  else
+                     Symbol.PD_Traversed := True;
+                     if Symbol.PD_Body = null then
+                        Calls := null;
+                     else
+                        Calls := Symbol.PD_Body.PB_Calls;
+                     end if;
+                     RG.Put_Line( ".   " & Symbol.Identifier.Name );
+                  end if;
+   
+               when others =>
+                  Calls := null;
+            end case;
+
+            while Calls /= null loop
+               Display_Tree( Calls.Chain, Margin+1 );
+               Calls := Calls.Next;
+            end loop;
+
+         end if;
+
+      end Display_Tree;
+
+
+   begin -- Display_Indented_Call_Tree
+      RG.Define_Header("[APFAT]  PROGRAM LOGIC FLOW>   MAIN INDENTED CALL TREE SUMMARY");
+      Clear_Traversed_Bits( SD.Identifier_Tree );
+      Display_Tree( SD.Main_Logic_Path, 1 );
+      Tasking := Concurrent_Logic_Path;
+      while Tasking /= null loop
+         RG.Define_Header("[APFAT]  PROGRAM LOGIC FLOW>   CONCURRENT INDENTED CALL TREE SUMMARY");
+         Clear_Traversed_Bits( SD.Identifier_Tree );
+         Display_Tree( Tasking.Chain, 1 );
+         Tasking := Tasking.Next;
+      end loop;
+   end Display_Indented_Call_Tree;
+
+
+-- DISPLAY METRICS ------------------------------------------------------------------------------
+
+   procedure Display_Metrics is
+   --|Description>
+   --|  Procedure which calls the appropriate routines 
+   --|  to generate a metrics report about the source
+   --|  code analyzed.
+   --||Description>
+
+   begin
+      RG.Define_Header("[APFAT]  PROGRAM METRICS");
+      RG.Put_Line("The system statistics/metrics for " & SD.Main_Logic_Path.Identifier.Name );
+      RG.New_Line;
+      RG.Put_Line("COMPONENTS:");
+      RG.Put("    Number of packages in the system:   ");
+      RG.Integer_Put( SD.Metrics.Packages,6);
+      RG.New_Line;
+      RG.Put("    Number of procedures in the system: ");
+      RG.Integer_Put( SD.Metrics.Procedures,6);
+      RG.New_Line;
+      RG.Put("    Number of functions in the system:  ");
+      RG.Integer_Put( SD.Metrics.Functions,6);
+      RG.New_Line;
+      RG.Put("    Number of tasks in the system:      ");
+      RG.Integer_Put( SD.Metrics.Tasks,6);
+      RG.New_Line;
+      RG.New_Line;
+      RG.Put_Line("COMPLEX OPERATIONS:");
+      RG.Put("    Number of exceptions raised throughout the system:");
+      RG.Integer_Put( SD.Metrics.Exceptions,6);
+      RG.New_Line;
+      RG.Put("    Number of rendezvous in the system:               ");
+      RG.Integer_Put( SD.Metrics.Rendezvous,6);
+      RG.New_Line;
+      RG.New_Line;
+      RG.Put_Line("METRICS:");
+      RG.Put("    Number of Ada source lines (semicolons) in the system:");
+      RG.Integer_Put( SD.Metrics.Ada_Lines,6);
+      RG.New_Line;
+      RG.Put("    Number of comments in the system:                     ");
+      RG.Integer_Put( SD.Metrics.Comment_Lines,6);
+      RG.New_Line;
+      RG.Put("    Total number of source lines in the system:           ");
+      RG.Integer_Put( SD.Metrics.Source_Lines,6);
+   end Display_Metrics;
+
+
+begin
+   null;
+end Symbol_UI;
+
+
+
